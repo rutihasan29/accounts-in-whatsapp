@@ -1359,7 +1359,7 @@ function startWebServer({ db, client = null, port = PORT, onRestart = null, auto
   if (autoSeed && db) {
     try {
       const existingJobs = db.prepare('SELECT COUNT(*) as cnt FROM metrics_chat_jobs').get();
-      if (!existingJobs || existingJobs.cnt < 100) {
+      if (!existingJobs || existingJobs.cnt === 0) {
         console.log('[SERVER_INIT] Populating metrics database from seed/transcripts...');
         syncChatMetricsToDb(db);
       }
