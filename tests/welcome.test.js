@@ -10,9 +10,9 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES.length, 8);
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES[0].type, 'text');
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES[1].type, 'audio');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[1].filename, 'voice_demo_1.mp3');
+    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[1].filename, 'voice1.mp3');
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES[2].type, 'audio');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[2].filename, 'voice_demo_2.mp3');
+    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[2].filename, 'voice2.mp3');
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES[3].type, 'link');
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES[3].url, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
     assert.strictEqual(DEFAULT_WELCOME_MESSAGES[4].type, 'text');
@@ -56,13 +56,13 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(sent[1].options?.sendAudioAsVoice, false);
     assert.strictEqual(sent[1].options?.sendMediaAsDocument, false);
     assert.strictEqual(sent[1].options?.waitUntilMsgSent, true);
-    assert.ok(sent[1].content?.filename?.includes('voice_demo_1') || sent[1].content?.mimetype?.includes('audio'));
+    assert.ok(sent[1].content?.filename?.includes('voice1') || sent[1].content?.mimetype?.includes('audio'));
 
     // 3. Voice Demo 2 as playable audio (not ptt, not document) with waitUntilMsgSent: true
     assert.strictEqual(sent[2].options?.sendAudioAsVoice, false);
     assert.strictEqual(sent[2].options?.sendMediaAsDocument, false);
     assert.strictEqual(sent[2].options?.waitUntilMsgSent, true);
-    assert.ok(sent[2].content?.filename?.includes('voice_demo_2') || sent[2].content?.mimetype?.includes('audio'));
+    assert.ok(sent[2].content?.filename?.includes('voice2') || sent[2].content?.mimetype?.includes('audio'));
 
     // 4. Link with YouTube URL and linkPreview: true right after voices with waitUntilMsgSent: true
     assert.strictEqual(sent[3].content, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
