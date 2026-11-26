@@ -24,9 +24,30 @@ async function startNgrokTunnel({ port = PORT || 3050, authtoken = null, domain 
 
     if (customDomain) {
       forwardOptions.domain = customDomain;
+      forwardOptions.poolingEnabled = true;
     }
 
-    activeListener = await ngrok.forward(forwardOptions);
+    try {
+      activeListener = await ngrok.forward(forwardOptions);
+    } catch (e) {
+      if (e.message && e.message.includes('ERR_NGROK_334')) {
+        console.warn('⚠️ [NGROK] Static domain collision (ERR_NGROK_334). Attempting dynamic endpoint...');
+        try {
+          delete forwardOptions.domain;
+          delete forwardOptions.poolingEnabled;
+          activeListener = await ngrok.forward(forwardOptions);
+        } catch (dynamicErr) {
+          console.warn('\n⚠️ [NGROK] Endpoint collision: Your static domain or ngrok session is currently active elsewhere.');
+          console.warn('   Dashboard is fully online and accessible via:');
+          console.warn(`   > Local:     http://localhost:${port}`);
+          console.warn(`   > Tailscale: http://100.82.19.43:${port} (Mobile access)`);
+          console.warn(`   > Wi-Fi:     http://192.168.0.101:${port} (Mobile access)\n`);
+          return { success: false, reason: 'ENDPOINT_COLLISION', error: dynamicErr.message };
+        }
+      } else {
+        throw e;
+      }
+    }
     const publicUrl = activeListener.url();
 
     console.log('\n====================================================');

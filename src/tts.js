@@ -181,7 +181,7 @@ async function normalizeScriptWithGemini(scriptText, options = {}) {
   }
 
   const apiKey = options.apiKey !== undefined ? options.apiKey : config.GEMINI_API_KEY;
-  const model = options.model || config.GEMINI_MODEL || 'gemini-flash-lite-latest';
+  const model = options.model || 'gemini-flash-lite-latest';
   const fetchFn = options.fetchFn || globalThis.fetch;
   const timeoutMs = options.timeoutMs || 12000;
 
