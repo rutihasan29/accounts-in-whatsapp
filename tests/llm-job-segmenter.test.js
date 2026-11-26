@@ -549,3 +549,104 @@ test('Incremental traversal updates pending unbilled job and appends new job wit
 
   db.close();
 });
+
+test('Best order traversal prioritizes pending unbilled chats first, then orders by recency descending', async () => {
+  const { initDb } = require('../src/db');
+  const db = initDb(':memory:');
+
+  // Client 1: Older chat (t=1000), but has an UNBILLED_LEAKAGE job recorded
+  const phoneWithLeakage = '8801700000001';
+  db.prepare(`
+    INSERT INTO metrics_chat_jobs (phone_number, job_type, delivered_at, media_type, expected_amount_bdt, billed_amount_bdt, unbilled_leakage_bdt, status)
+    VALUES (?, 'voice', '2026-11-20T10:00:00.000Z', 'audio', 150, 0, 150, 'UNBILLED_LEAKAGE')
+  `).run(phoneWithLeakage);
+
+  // Client 2: Very recent chat (t=9000), confirmed billed
+  const phoneRecentClean = '8801700000002';
+  db.prepare(`
+    INSERT INTO metrics_chat_jobs (phone_number, job_type, delivered_at, media_type, expected_amount_bdt, billed_amount_bdt, unbilled_leakage_bdt, status)
+    VALUES (?, 'video', '2026-11-26T10:00:00.000Z', 'video', 250, 250, 0, 'CONFIRMED_BILLED')
+  `).run(phoneRecentClean);
+
+  // Client 3: Moderate recent chat (t=5000), no prior jobs
+  const phoneModerate = '8801700000003';
+
+  const tNow = Math.floor(Date.now() / 1000);
+  const chats = [
+    {
+      phone: phoneModerate,
+      messages: [
+        { t: tNow - 5000, fromMe: true, type: 'audio', hasMedia: true, duration: 30, body: 'voice delivered' }
+      ]
+    },
+    {
+      phone: phoneRecentClean,
+      messages: [
+        { t: tNow - 100, fromMe: true, type: 'video', hasMedia: true, duration: 15, body: 'video delivered' }
+      ]
+    },
+    {
+      phone: phoneWithLeakage,
+      messages: [
+        { t: tNow - 20000, fromMe: true, type: 'audio', hasMedia: true, duration: 60, body: 'leakage audio' }
+      ]
+    }
+  ];
+
+  let auditedOrder = [];
+  const mockFetch = async (url, opts) => {
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify([
+                {
+                  clientPhone: 'mock',
+                  totalJobsDetected: 1,
+                  jobBlocks: [{
+                    jobBlockId: 1,
+                    jobType: 'voice',
+                    deliveredAt: new Date().toISOString(),
+                    mediaDetails: { type: 'audio', durationSeconds: 30 },
+                    worthBdt: 50,
+                    expectedAmountBdt: 50,
+                    billedAmountBdt: 50,
+                    unbilledLeakageBdt: 0,
+                    status: 'CONFIRMED_BILLED'
+                  }]
+                }
+              ])
+            }]
+          }
+        }]
+      })
+    };
+  };
+
+  await runLlmAuditOnAllChats(db, {
+    chats,
+    apiKey: 'mock-key',
+    batchSize: 1, // 1 per batch to capture exact sequence
+    forceFullAudit: true,
+    fetchFn: async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      const text = body.contents[0].parts[0].text;
+      if (text.includes(phoneWithLeakage)) auditedOrder.push(phoneWithLeakage);
+      else if (text.includes(phoneRecentClean)) auditedOrder.push(phoneRecentClean);
+      else if (text.includes(phoneModerate)) auditedOrder.push(phoneModerate);
+      return mockFetch(url, opts);
+    }
+  });
+
+  // Verify Traversal Order:
+  // 1st: phoneWithLeakage (Priority 1: pending unbilled job)
+  // 2nd: phoneRecentClean (Priority 2: recency t=9000 > t=5000)
+  // 3rd: phoneModerate (t=5000)
+  assert.equal(auditedOrder[0], phoneWithLeakage, 'Pending unbilled leakage chat should be audited first');
+  assert.equal(auditedOrder[1], phoneRecentClean, 'Most recent chat (t=9000) should be audited second');
+  assert.equal(auditedOrder[2], phoneModerate, 'Older chat (t=5000) should be audited third');
+
+  db.close();
+});

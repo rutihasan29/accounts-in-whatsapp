@@ -709,7 +709,8 @@ function getClientWatermark(db, phoneNumber) {
         hasExistingJobs: false,
         lastJobDeliveredAt: null,
         totalJobsRecorded: 0,
-        lastUnbilledJob: null
+        lastUnbilledJob: null,
+        pendingUnbilledJob: null
       };
     }
 
@@ -726,7 +727,8 @@ function getClientWatermark(db, phoneNumber) {
       hasExistingJobs: summary.totalJobsRecorded > 0,
       lastJobDeliveredAt: summary.lastJobDeliveredAt,
       totalJobsRecorded: summary.totalJobsRecorded,
-      lastUnbilledJob: lastUnbilled || null
+      lastUnbilledJob: lastUnbilled || null,
+      pendingUnbilledJob: lastUnbilled || null
     };
   } catch (err) {
     console.warn('[WATERMARK] Error fetching watermark:', err.message);
@@ -806,12 +808,31 @@ async function runLlmAuditOnAllChats(db, options = {}) {
         try {
           const { loadChatTranscripts } = require('./metrics-traverser');
           const historical = loadChatTranscripts();
-          const existingPhones = new Set(chats.map(c => String(c.phone || c.rawId || '').replace(/\D/g, '')));
+          const chatMap = new Map();
+          for (const c of chats) {
+            const p = String(c.phone || c.rawId || '').replace(/\D/g, '');
+            if (p) chatMap.set(p, c);
+          }
           for (const h of historical) {
             const hp = String(h.phone || h.rawId || '').replace(/\D/g, '');
-            if (hp && !existingPhones.has(hp)) {
+            if (!hp) continue;
+            if (!chatMap.has(hp)) {
               chats.push(h);
-              existingPhones.add(hp);
+              chatMap.set(hp, h);
+            } else {
+              // Merge historical messages into live chat so entire history is preserved
+              const liveEntry = chatMap.get(hp);
+              const seenMsgKeys = new Set(
+                (liveEntry.messages || []).map(m => m.id || `${m.t}|${m.fromMe ? 1 : 0}|${m.type || ''}|${m.body || ''}`)
+              );
+              for (const hm of (h.messages || [])) {
+                const key = hm.id || `${hm.t}|${hm.fromMe ? 1 : 0}|${hm.type || ''}|${hm.body || ''}`;
+                if (!seenMsgKeys.has(key)) {
+                  liveEntry.messages.push(hm);
+                  seenMsgKeys.add(key);
+                }
+              }
+              liveEntry.messages.sort((a, b) => (a.t || 0) - (b.t || 0));
             }
           }
         } catch {}
@@ -853,8 +874,8 @@ async function runLlmAuditOnAllChats(db, options = {}) {
     const wmA = db ? getClientWatermark(db, cleanPhoneA) : null;
     const wmB = db ? getClientWatermark(db, cleanPhoneB) : null;
 
-    const pendingA = (wmA && wmA.pendingUnbilledJob) ? 1 : 0;
-    const pendingB = (wmB && wmB.pendingUnbilledJob) ? 1 : 0;
+    const pendingA = (wmA && (wmA.pendingUnbilledJob || wmA.lastUnbilledJob)) ? 1 : 0;
+    const pendingB = (wmB && (wmB.pendingUnbilledJob || wmB.lastUnbilledJob)) ? 1 : 0;
     if (pendingA !== pendingB) {
       return pendingB - pendingA;
     }
