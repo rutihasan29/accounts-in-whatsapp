@@ -227,9 +227,14 @@ function loadMetricsFromSeed(db, seedPath, options = {}) {
  * Traverse chat stream and sync structured production jobs to dedicated SQLite tables.
  */
 function syncChatMetricsToDb(db, options = {}) {
+  // If verified seed exists and live traversal not explicitly forced, load verified seed
+  const seedPath = path.join(__dirname, 'metrics-seed.json');
+  if (fs.existsSync(seedPath) && !options.forceLiveTraverse && (!options.chats || options.chats.length === 0)) {
+    return loadMetricsFromSeed(db, seedPath, options);
+  }
+
   const rawChats = options.chats || loadChatTranscripts();
   if (!rawChats || rawChats.length === 0) {
-    const seedPath = path.join(__dirname, 'metrics-seed.json');
     if (fs.existsSync(seedPath)) {
       return loadMetricsFromSeed(db, seedPath, options);
     }
