@@ -32,6 +32,9 @@ echo [INFO] Starting News Voice WhatsApp Bot, Dashboard, and Ngrok Tunnel...
 echo [INFO] Press Ctrl+C anytime to stop.
 echo.
 
+:: Clean any lingering headless puppeteer chrome processes
+powershell -NoProfile -Command "Get-Process -Name chrome -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*puppeteer*' } | Stop-Process -Force -ErrorAction SilentlyContinue" 2>nul
+
 node index.js
 
 echo.
