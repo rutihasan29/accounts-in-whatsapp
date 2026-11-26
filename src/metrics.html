@@ -620,7 +620,7 @@
       <div style="background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
           <span style="color: #94a3b8;">ডেটাবেজ রেকর্ড:</span>
-          <span id="syncDbStatus" style="color: #38bdf8; font-weight: 600;">৮৮৯টি কাজ (১৪ নভেম্বর পর্যন্ত)</span>
+          <span id="syncDbStatus" style="color: #38bdf8; font-weight: 600;">৩০টি কাজ (এআই ভেরিফাইড)</span>
         </div>
         <div style="display: flex; justify-content: space-between;">
           <span style="color: #94a3b8;">WhatsApp Web সেশন:</span>
@@ -927,7 +927,7 @@
       </div>
     </div>
     <div style="font-size: 11px; color: var(--text-dim); margin-top: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-      <span>ℹ️ ডেটাবেজে সংরক্ষিত চ্যাট অডিট রেঞ্জ: <strong style="color: #cbd5e1;">৩১ অক্টোবর – ১৪ নভেম্বর ২০২৬</strong> (৮৮৯টি ডেলিভারি কাজ)। ১৫ নভেম্বর থেকে আজকের ডেটার জন্য <strong style="color: #34d399;">[🔄 Sync Latest Data]</strong> ব্যবহার করুন।</span>
+      <span id="auditRangeNotice">ℹ️ ডেটাবেজে সংরক্ষিত চ্যাট অডিট: <strong style="color: #38bdf8;">৩০টি ভেরিফাইড কাজ</strong> (১৩ জন পেয়িং ক্লায়েন্ট, ৳৩,৫২৫ বিল্ড, ৳১,১২৫ লিকেজ)। নতুন ডেটার জন্য <strong style="color: #34d399;">[🔄 Sync Latest Data]</strong> ব্যবহার করুন।</span>
       <button class="preset-btn" onclick="openSyncModal()" style="font-size: 11px; padding: 3px 8px; color: #34d399; border-color: #059669;">🔄 সিঙ্ক অপশন খুলুন</button>
     </div>
   </div>
@@ -1298,6 +1298,15 @@
       document.getElementById('kpiBilledGp').textContent = '৳' + Number(p.billedGrossProfit || 0).toLocaleString();
       document.getElementById('kpiBlendedMargin').textContent = p.blendedMarginPercent + '%';
 
+      // Sync status badges
+      if (document.getElementById('syncDbStatus')) {
+        document.getElementById('syncDbStatus').textContent = `${p.totalMediaDelivered}টি কাজ (এআই ভেরিফাইড)`;
+      }
+      if (document.getElementById('auditRangeNotice')) {
+        const actClients = data.clientsSummary ? data.clientsSummary.activeClients : 13;
+        document.getElementById('auditRangeNotice').innerHTML = `ℹ️ ডেটাবেজে সংরক্ষিত চ্যাট অডিট: <strong style="color: #38bdf8;">${p.totalMediaDelivered}টি ভেরিফাইড কাজ</strong> (${actClients} জন পেয়িং ক্লায়েন্ট, ৳${Number(p.verifiedBilledRevenue).toLocaleString()} বিল্ড, ৳${Number(p.unbilledLeakage).toLocaleString()} লিকেজ)। নতুন ডেটার জন্য <strong style="color: #34d399;">[🔄 Sync Latest Data]</strong> ব্যবহার করুন।`;
+      }
+
       // Leakage Banner
       document.getElementById('leakageAmount').textContent = '৳' + Number(p.unbilledLeakage).toLocaleString();
       if (p.unbilledLeakage > 0) {
@@ -1374,7 +1383,7 @@
         const e = document.getElementById('endDate').value || 'শেষ';
         tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: var(--text-muted); padding: 28px; line-height: 1.6;">
           ⚠️ <strong>নির্বাচিত তারিখের মধ্যে (${s} থেকে ${e}) কোনো ডেলিভারি কাজ পাওয়া যায়নি।</strong><br>
-          <span style="font-size: 12px; color: var(--text-dim);">বর্তমানে ডেটাবেজে সংরক্ষিত চ্যাট অডিট রেকর্ড ৩১ অক্টোবর থেকে ১৪ নভেম্বর ২০২৬ পর্যন্ত রয়েছে (৮৮৯টি ডেলিভারি কাজ)।<br>
+          <span style="font-size: 12px; color: var(--text-dim);">বর্তমানে ডেটাবেজে সংরক্ষিত চ্যাট অডিট রেকর্ডে ${p ? p.totalMediaDelivered : 30}টি ভেরিফাইড ডেলিভারি কাজ রয়েছে।<br>
           ১৫ নভেম্বর থেকে আজকের লাইভ কাজের জন্য নিচের বাটনে ক্লিক করুন:</span><br>
           <div style="margin-top: 14px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;">
             <button class="action-btn" onclick="openSyncModal()" style="background: #059669; padding: 6px 14px; font-size: 12px;">🔄 Sync Latest Data</button>
