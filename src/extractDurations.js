@@ -93,7 +93,8 @@ async function extractDeliveredMediaDurations({ client }) {
                            fn.toLowerCase().startsWith('voice2') ||
                            fn.toLowerCase().startsWith('voice3') ||
                            fn.toLowerCase().startsWith('voice4') ||
-                           (type === 'audio' && !fn && (m.duration === 73 || m.duration === 74 || m.duration === 92 || m.duration === 80));
+                           fn.toLowerCase().startsWith('jinnat') ||
+                           (type === 'audio' && !fn && (m.duration === 73 || m.duration === 74 || m.duration === 92 || m.duration === 80 || m.duration === 99));
 
             if (isDemo) continue;
             if (!isVideo && !isAudio) continue;

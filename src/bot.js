@@ -2143,12 +2143,13 @@ async function handleMessageCreate({
   // Handle playable audio (type === 'audio', e.g. welcome sequence demo voice) sent to client
   if (msg.fromMe && !isSelf && (msg.type === 'audio' || msg._data?.type === 'audio')) {
     const checkFilename = String(msg.filename || msg._data?.filename || msg._data?.title || msg.body || '').trim().toLowerCase();
-    const isDemo = /^(voice\d+|demo)/i.test(checkFilename) ||
+    const isDemo = /^(voice\d+|demo|jinnat)/i.test(checkFilename) ||
       checkFilename.includes('voice1') ||
       checkFilename.includes('voice2') ||
       checkFilename.includes('voice3') ||
       checkFilename.includes('voice4') ||
       checkFilename.includes('voice_demo') ||
+      checkFilename.includes('jinnat') ||
       checkFilename.includes('demo');
 
     if (isDemo) {
@@ -2441,12 +2442,13 @@ async function handleMessageCreate({
 
     const checkFilename = String(msg.filename || msg._data?.filename || msg._data?.title || msg.body || '').trim().toLowerCase();
     if (
-      /^(voice\d+|demo)/i.test(checkFilename) ||
+      /^(voice\d+|demo|jinnat)/i.test(checkFilename) ||
       checkFilename.includes('voice1') ||
       checkFilename.includes('voice2') ||
       checkFilename.includes('voice3') ||
       checkFilename.includes('voice4') ||
       checkFilename.includes('voice_demo') ||
+      checkFilename.includes('jinnat') ||
       checkFilename.includes('demo')
     ) {
       console.log(`[AUDIO] Outgoing audio "${checkFilename}" is identified as demo voiceover. Skipping billing.`);

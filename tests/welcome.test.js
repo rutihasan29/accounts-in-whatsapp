@@ -3,23 +3,25 @@ const assert = require('node:assert');
 const path = require('path');
 const { initDb } = require('../src/db');
 const { handleMessageCreate } = require('../src/bot');
-const { DEFAULT_WELCOME_MESSAGES, sendWelcomeDemo } = require('../src/welcome');
+const { DEFAULT_WELCOME_MESSAGES, getWelcomeMessages, sendWelcomeDemo } = require('../src/welcome');
 
 describe('Welcome Demo Module', () => {
-  it('DEFAULT_WELCOME_MESSAGES defines exact 8-part sequence', () => {
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES.length, 8);
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[0].type, 'text');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[1].type, 'audio');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[1].filename, 'voice1.mp3');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[2].type, 'audio');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[2].filename, 'voice2.mp3');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[3].type, 'link');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[3].url, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[4].type, 'text');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[5].type, 'text');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[6].type, 'text');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[7].type, 'text');
-    assert.strictEqual(DEFAULT_WELCOME_MESSAGES[7].text, 'উপরের স্যাম্পলগুলো শুনে দেখুন, তারপর বিস্তারিত কথা হবে ইন শা আল্লাহ');
+  it('DEFAULT_WELCOME_MESSAGES and welcome_messages.json define exact 8-part sequence with jinnat.mp3 then voice1.mp3', () => {
+    for (const seq of [DEFAULT_WELCOME_MESSAGES, getWelcomeMessages()]) {
+      assert.strictEqual(seq.length, 8);
+      assert.strictEqual(seq[0].type, 'text');
+      assert.strictEqual(seq[1].type, 'audio');
+      assert.strictEqual(seq[1].filename, 'jinnat.mp3');
+      assert.strictEqual(seq[2].type, 'audio');
+      assert.strictEqual(seq[2].filename, 'voice1.mp3');
+      assert.strictEqual(seq[3].type, 'link');
+      assert.strictEqual(seq[3].url, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
+      assert.strictEqual(seq[4].type, 'text');
+      assert.strictEqual(seq[5].type, 'text');
+      assert.strictEqual(seq[6].type, 'text');
+      assert.strictEqual(seq[7].type, 'text');
+      assert.strictEqual(seq[7].text, 'উপরের স্যাম্পলগুলো শুনে দেখুন, তারপর বিস্তারিত কথা হবে ইন শা আল্লাহ');
+    }
   });
 
   it('sendWelcomeDemo sends messages in exact order with voice options and link preview', async () => {
@@ -52,17 +54,17 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(sent[0].content, 'ডেমোগুলো শুনে দেখুন');
     assert.strictEqual(sent[0].options?.waitUntilMsgSent, true);
 
-    // 2. Voice Demo 1 as playable audio (not ptt, not document) with waitUntilMsgSent: true
+    // 2. Voice Demo 1 (jinnat.mp3) as playable audio (not ptt, not document) with waitUntilMsgSent: true
     assert.strictEqual(sent[1].options?.sendAudioAsVoice, false);
     assert.strictEqual(sent[1].options?.sendMediaAsDocument, false);
     assert.strictEqual(sent[1].options?.waitUntilMsgSent, true);
-    assert.ok(sent[1].content?.filename?.includes('voice1') || sent[1].content?.mimetype?.includes('audio'));
+    assert.ok(sent[1].content?.filename?.includes('jinnat') || sent[1].content?.mimetype?.includes('audio'));
 
-    // 3. Voice Demo 2 as playable audio (not ptt, not document) with waitUntilMsgSent: true
+    // 3. Voice Demo 2 (voice1.mp3) as playable audio (not ptt, not document) with waitUntilMsgSent: true
     assert.strictEqual(sent[2].options?.sendAudioAsVoice, false);
     assert.strictEqual(sent[2].options?.sendMediaAsDocument, false);
     assert.strictEqual(sent[2].options?.waitUntilMsgSent, true);
-    assert.ok(sent[2].content?.filename?.includes('voice2') || sent[2].content?.mimetype?.includes('audio'));
+    assert.ok(sent[2].content?.filename?.includes('voice1') || sent[2].content?.mimetype?.includes('audio'));
 
     // 4. Link with YouTube URL and linkPreview: true right after voices with waitUntilMsgSent: true
     assert.strictEqual(sent[3].content, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
@@ -195,21 +197,21 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(res1.action, 'IGNORED_DEMO_AUDIO');
     assert.strictEqual(sent.length, 0, 'No bill message should be sent for demo audio 1');
 
-    // Case 2: Audio with voice2.mp3 filename
+    // Case 2: Audio with jinnat.mp3 filename
     const demoMsg2 = {
       fromMe: true,
       from: '8801999999999@c.us',
       to: '8801799999999@c.us',
       id: { remote: '8801799999999@c.us', id: 'demo_msg_02', _serialized: 'true_8801799999999@c.us_demo_msg_02' },
       type: 'audio',
-      filename: 'voice2.mp3',
+      filename: 'jinnat.mp3',
       hasMedia: true,
-      duration: 80
+      duration: 99
     };
 
     const res2 = await handleMessageCreate({ msg: demoMsg2, client, db });
     assert.strictEqual(res2.action, 'IGNORED_DEMO_AUDIO');
-    assert.strictEqual(sent.length, 0, 'No bill message should be sent for demo audio 2');
+    assert.strictEqual(sent.length, 0, 'No bill message should be sent for jinnat.mp3 demo audio');
 
     // Case 3: Playable audio sent to a fresh lead without order
     db.prepare("INSERT INTO leads (phone_number, name, welcome_sent, first_contact_at) VALUES (?, ?, 1, CURRENT_TIMESTAMP)").run('8801799999999', 'Fresh Lead');
