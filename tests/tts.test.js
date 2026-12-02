@@ -23,11 +23,23 @@ const {
 
 describe('Cartesia TTS Module - TDD', () => {
   describe('extractVoiceChoiceAndCleanText', () => {
-    test('defaults to dalia and preserves text when no prefix is present', () => {
+    test('defaults to jinnat and preserves text when no prefix is present', () => {
       const text = 'আজকের সিলেট অঞ্চলের আবহাওয়া পরিস্থিতি স্বাভাবিক রয়েছে।';
       const result = extractVoiceChoiceAndCleanText(text);
-      assert.equal(result.voice, 'dalia');
+      assert.equal(result.voice, 'jinnat');
       assert.equal(result.cleanText, text);
+    });
+
+    test('selects jinnat with Bengali/English name or number 1 prefixes ("১:", "1:", "[1]", "জিন্নাত:")', () => {
+      assert.equal(extractVoiceChoiceAndCleanText('জিন্নাত: সিলেটের খবর').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('জিন্নাত: সিলেটের খবর').cleanText, 'সিলেটের খবর');
+      assert.equal(extractVoiceChoiceAndCleanText('জিনাত: সিলেটের খবর').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('Jinnat: আজকের শীর্ষ খবর।').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('১: সিলেটের খবর').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('1: সিলেটের খবর').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('[1] সিলেটের খবর').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('[১] সিলেটের খবর').voice, 'jinnat');
+      assert.equal(extractVoiceChoiceAndCleanText('জিন্নাত\nমৌলভীবাজারের খবর।').voice, 'jinnat');
     });
 
     test('selects malia and strips Bengali prefix "মালিয়া:" or "মালিয়া:"', () => {
@@ -49,13 +61,13 @@ describe('Cartesia TTS Module - TDD', () => {
       assert.equal(result.cleanText, 'আজকের শীর্ষ খবর বিস্তারিত।');
     });
 
-    test('selects malia with number prefixes: "2:", "২:", "২.", "2.", "[2]", "[২]", "(২)"', () => {
-      assert.equal(extractVoiceChoiceAndCleanText('২: সিলেটের খবর').voice, 'malia');
-      assert.equal(extractVoiceChoiceAndCleanText('২: সিলেটের খবর').cleanText, 'সিলেটের খবর');
-      assert.equal(extractVoiceChoiceAndCleanText('2: সিলেটের খবর').voice, 'malia');
-      assert.equal(extractVoiceChoiceAndCleanText('২. সিলেটের খবর').voice, 'malia');
-      assert.equal(extractVoiceChoiceAndCleanText('[২] সিলেটের খবর').voice, 'malia');
-      assert.equal(extractVoiceChoiceAndCleanText('(2) সিলেটের খবর').voice, 'malia');
+    test('selects malia with number 3 prefixes: "3:", "৩:", "৩.", "3.", "[3]", "[৩]", "(৩)"', () => {
+      assert.equal(extractVoiceChoiceAndCleanText('৩: সিলেটের খবর').voice, 'malia');
+      assert.equal(extractVoiceChoiceAndCleanText('৩: সিলেটের খবর').cleanText, 'সিলেটের খবর');
+      assert.equal(extractVoiceChoiceAndCleanText('3: সিলেটের খবর').voice, 'malia');
+      assert.equal(extractVoiceChoiceAndCleanText('৩. সিলেটের খবর').voice, 'malia');
+      assert.equal(extractVoiceChoiceAndCleanText('[৩] সিলেটের খবর').voice, 'malia');
+      assert.equal(extractVoiceChoiceAndCleanText('(3) সিলেটের খবর').voice, 'malia');
       assert.equal(extractVoiceChoiceAndCleanText('মালিয়া - সিলেটের খবর').voice, 'malia');
       assert.equal(extractVoiceChoiceAndCleanText('#malia সিলেটের খবর').voice, 'malia');
     });
@@ -72,7 +84,7 @@ describe('Cartesia TTS Module - TDD', () => {
       assert.equal(resDalia.cleanText, 'মৌলভীবাজারের খবর।');
     });
 
-    test('selects dalia with prefix "দালিয়া:" or "দলিয়া:" or "dalia:" or "১:" or "[1]"', () => {
+    test('selects dalia with prefix "দালিয়া:" or "দলিয়া:" or "dalia:" or "২:" or "[2]"', () => {
       const text1 = 'দালিয়া: বিশেষ সংবাদ প্রতিবেদন।';
       const res1 = extractVoiceChoiceAndCleanText(text1);
       assert.equal(res1.voice, 'dalia');
@@ -88,8 +100,8 @@ describe('Cartesia TTS Module - TDD', () => {
       assert.equal(res3.voice, 'dalia');
       assert.equal(res3.cleanText, 'খেলাধুলার সংবাদ।');
 
-      assert.equal(extractVoiceChoiceAndCleanText('১: সিলেটের খবর').voice, 'dalia');
-      assert.equal(extractVoiceChoiceAndCleanText('[1] সিলেটের খবর').voice, 'dalia');
+      assert.equal(extractVoiceChoiceAndCleanText('২: সিলেটের খবর').voice, 'dalia');
+      assert.equal(extractVoiceChoiceAndCleanText('[2] সিলেটের খবর').voice, 'dalia');
     });
 
     test('respects custom defaultVoice parameter when no voice tag is provided', () => {
@@ -431,6 +443,34 @@ describe('Cartesia TTS Module - TDD', () => {
       }
     });
 
+    test('calls Cartesia API with default jinnat voice when no prefix is given', async () => {
+      const originalFetch = global.fetch;
+      let requestedOptions = null;
+      const dummyMp3Buffer = Buffer.from('MP3_MOCK_DATA');
+
+      global.fetch = async (url, options) => {
+        requestedOptions = options;
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'audio/mpeg' }),
+          arrayBuffer: async () => dummyMp3Buffer.buffer
+        };
+      };
+
+      try {
+        const result = await synthesizeCartesiaVoice({
+          scriptText: 'কোনো ভয়েস প্রিফিক্স ছাড়া সাধারণ স্ক্রিপ্ট।',
+          apiKey: 'test_api_key'
+        });
+        const body = JSON.parse(requestedOptions.body);
+        assert.equal(body.voice.id, '078e6bfd-947f-4e6f-9983-bacad2bb0c0a');
+        assert.equal(result.voice, 'jinnat');
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
     test('calls Cartesia API with wav format and sanitizes wav header when requested', async () => {
       const originalFetch = global.fetch;
       let requestedOptions = null;
@@ -683,6 +723,28 @@ describe('Cartesia TTS Module - TDD', () => {
       assert.equal(res.action, 'DEFAULT_VOICE_CHANGED');
       assert.equal(res.voice, 'malia');
       assert.ok(sentText.includes('মালিয়া'));
+
+      const msgJinnat = {
+        id: { _serialized: 'cmd-02', remote: groupJid },
+        type: 'chat',
+        body: 'ভয়েস ১',
+        getChat: async () => chat
+      };
+      const resJinnat = await handleGeneratedVoiceMessage({ msg: msgJinnat, client: mockClient });
+      assert.equal(resJinnat.action, 'DEFAULT_VOICE_CHANGED');
+      assert.equal(resJinnat.voice, 'jinnat');
+      assert.ok(sentText.includes('জিন্নাত (Jinnat)'));
+
+      const msgDalia = {
+        id: { _serialized: 'cmd-03', remote: groupJid },
+        type: 'chat',
+        body: 'ভয়েস ২',
+        getChat: async () => chat
+      };
+      const resDalia = await handleGeneratedVoiceMessage({ msg: msgDalia, client: mockClient });
+      assert.equal(resDalia.action, 'DEFAULT_VOICE_CHANGED');
+      assert.equal(resDalia.voice, 'dalia');
+      assert.ok(sentText.includes('দালিয়া (Dalia)'));
     });
 
     test('handles speed change and check commands in group chat', async () => {
@@ -851,6 +913,8 @@ describe('Cartesia TTS Module - TDD', () => {
 
       const res = await handleGeneratedVoiceMessage({ msg, client: mockClient });
       assert.equal(res.action, 'VOICE_HELP_SENT');
+      assert.equal(res.defaultVoice, 'jinnat');
+      assert.ok(sentText.includes('জিন্নাত (Jinnat)'));
       assert.ok(sentText.includes('দালিয়া (Dalia)'));
       assert.ok(sentText.includes('মালিয়া (Malia)'));
     });

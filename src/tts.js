@@ -13,9 +13,48 @@ const {
 } = require('./db');
 
 const DEFAULT_VOICES = {
+  jinnat: config.CARTESIA_VOICE_JINNAT || '078e6bfd-947f-4e6f-9983-bacad2bb0c0a',
   dalia: config.CARTESIA_VOICE_DALIA || 'b01f022f-dec6-458c-9b5c-8189a0ffea0b',
   malia: config.CARTESIA_VOICE_MALIA || '07febb56-f8ad-48e1-acd0-1ace10d69823'
 };
+
+const VOICE_OPTIONS = [
+  {
+    key: 'jinnat',
+    num: '1',
+    bnNum: '১',
+    bnEmoji: '১️⃣',
+    displayName: 'জিন্নাত (Jinnat)',
+    possessive: 'জিন্নাতের',
+    bnName: 'জিন্নাত',
+    aliases: 'জিন্নাত|জিনাত|জিন্নত|jinnat|১|1',
+    description: 'প্রাইমারি ও ডিফল্ট সংবাদ কণ্ঠ'
+  },
+  {
+    key: 'dalia',
+    num: '2',
+    bnNum: '২',
+    bnEmoji: '২️⃣',
+    displayName: 'দালিয়া (Dalia)',
+    possessive: 'দালিয়ার',
+    bnName: 'দালিয়া',
+    aliases: 'দালিয়া|দালিয়া|দলিয়া|দলিয়া|dalia|২|2',
+    description: 'গম্ভীর ও স্ট্যান্ডার্ড সংবাদ কণ্ঠ'
+  },
+  {
+    key: 'malia',
+    num: '3',
+    bnNum: '৩',
+    bnEmoji: '৩️⃣',
+    displayName: 'মালিয়া (Malia)',
+    possessive: 'মালিয়ার',
+    bnName: 'মালিয়া',
+    aliases: 'মালিয়া|মালিয়া|malia|৩|3',
+    description: 'প্রাঞ্জল ও আকর্ষণীয় সংবাদ কণ্ঠ'
+  }
+];
+
+const VOICE_META_MAP = Object.fromEntries(VOICE_OPTIONS.map(v => [v.key, v]));
 
 const BENGALI_TO_DIGIT = {
   '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4',
@@ -287,14 +326,14 @@ function normalizeAbbreviationsForTts(text) {
 
 /**
  * Parses script text to check if a specific voice, speed, and/or format was requested.
- * Supports prefixes ('মালিয়া:', 'দালিয়া:', '2:', '১:'), brackets ('[মালিয়া]', '[২]'),
- * hashtags/slashes ('#malia', '/malia'), separators ('মালিয়া -'), or line-1 standalone names.
+ * Supports prefixes ('জিন্নাত:', 'দালিয়া:', 'মালিয়া:', '1:', '২:', '3:'), brackets ('[জিন্নাত]', '[১]'),
+ * hashtags/slashes ('#jinnat', '/malia'), separators ('জিন্নাত -'), or line-1 standalone names.
  * Also parses per-script speed prefixes ('১.১৫x:', '1.2x:', '[1.15x]', 'speed 1.1:').
  * Also parses format prefixes ('mp3:', 'wav:', '[mp3]', '[wav]').
- * Falls back to defaultVoice (default: 'dalia'), defaultSpeed (default: 1.0), and defaultFormat (default: 'mp3').
+ * Falls back to defaultVoice (default: 'jinnat'), defaultSpeed (default: 1.0), and defaultFormat (default: 'mp3').
  */
-function extractVoiceChoiceAndCleanText(text, defaultVoice = 'dalia', defaultSpeed = 1.0, defaultFormat = 'mp3') {
-  const fallbackVoice = defaultVoice === 'malia' ? 'malia' : 'dalia';
+function extractVoiceChoiceAndCleanText(text, defaultVoice = 'jinnat', defaultSpeed = 1.0, defaultFormat = 'mp3') {
+  const fallbackVoice = VOICE_META_MAP[defaultVoice] ? defaultVoice : 'jinnat';
   const cleanDefSpeed = typeof defaultSpeed === 'number' && !isNaN(defaultSpeed)
     ? Math.min(1.5, Math.max(0.6, Math.round(defaultSpeed * 100) / 100))
     : 1.0;
@@ -335,63 +374,23 @@ function extractVoiceChoiceAndCleanText(text, defaultVoice = 'dalia', defaultSpe
     }
 
     if (detectedVoice === null) {
-      // Voice detection
-      const maliaLineMatch = working.match(/^(?:মালিয়া|মালিয়া|malia|২|2)\s*[\r\n]+([\s\S]*)$/i);
-      if (maliaLineMatch) {
-        detectedVoice = 'malia';
-        working = maliaLineMatch[1].trim();
-        changed = true;
-      } else {
-        const maliaPrefix = working.match(/^(?:মালিয়া|মালিয়া|malia|২|2)\s*[:ঃ\-—|.]\s*([\s\S]*)$/i);
-        if (maliaPrefix) {
-          detectedVoice = 'malia';
-          working = maliaPrefix[1].trim();
-          changed = true;
-        } else {
-          const maliaTag = working.match(/^(?:\[|\(|#|\/|!)(?:মালিয়া|মালিয়া|malia|২|2)(?:\]|\))\s*[:ঃ\-—|.]?\s*([\s\S]*)$/i);
-          if (maliaTag) {
-            detectedVoice = 'malia';
-            working = maliaTag[1].trim();
+      for (const v of VOICE_OPTIONS) {
+        const patterns = [
+          new RegExp(`^(?:${v.aliases})\\s*[\\r\\n]+([\\s\\S]*)$`, 'i'),
+          new RegExp(`^(?:${v.aliases})\\s*[:ঃ\\-—|.]\\s*([\\s\\S]*)$`, 'i'),
+          new RegExp(`^(?:\\[|\\(|#|\\/|!)(?:${v.aliases})(?:\\]|\\))\\s*[:ঃ\\-—|.]?\\s*([\\s\\S]*)$`, 'i'),
+          new RegExp(`^(?:#|\\/|!)(?:${v.aliases})\\s+([\\s\\S]*)$`, 'i')
+        ];
+        for (const regex of patterns) {
+          const match = working.match(regex);
+          if (match) {
+            detectedVoice = v.key;
+            working = match[1].trim();
             changed = true;
-          } else {
-            const maliaHash = working.match(/^(?:#|\/|!)(?:মালিয়া|মালিয়া|malia|২|2)\s+([\s\S]*)$/i);
-            if (maliaHash) {
-              detectedVoice = 'malia';
-              working = maliaHash[1].trim();
-              changed = true;
-            }
+            break;
           }
         }
-      }
-
-      if (!detectedVoice) {
-        const daliaLineMatch = working.match(/^(?:দালিয়া|দালিয়া|দলিয়া|দলিয়া|dalia|১|1)\s*[\r\n]+([\s\S]*)$/i);
-        if (daliaLineMatch) {
-          detectedVoice = 'dalia';
-          working = daliaLineMatch[1].trim();
-          changed = true;
-        } else {
-          const daliaPrefix = working.match(/^(?:দালিয়া|দালিয়া|দলিয়া|দলিয়া|dalia|১|1)\s*[:ঃ\-—|.]\s*([\s\S]*)$/i);
-          if (daliaPrefix) {
-            detectedVoice = 'dalia';
-            working = daliaPrefix[1].trim();
-            changed = true;
-          } else {
-            const daliaTag = working.match(/^(?:\[|\(|#|\/|!)(?:দালিয়া|দালিয়া|দলিয়া|দলিয়া|dalia|১|1)(?:\]|\))\s*[:ঃ\-—|.]?\s*([\s\S]*)$/i);
-            if (daliaTag) {
-              detectedVoice = 'dalia';
-              working = daliaTag[1].trim();
-              changed = true;
-            } else {
-              const daliaHash = working.match(/^(?:#|\/|!)(?:দালিয়া|দালিয়া|দলিয়া|দলিয়া|dalia|১|1)\s+([\s\S]*)$/i);
-              if (daliaHash) {
-                detectedVoice = 'dalia';
-                working = daliaHash[1].trim();
-                changed = true;
-              }
-            }
-          }
-        }
+        if (detectedVoice) break;
       }
     }
   }
@@ -447,7 +446,7 @@ function buildGeneratedVoiceFilename({ scriptText, durationSeconds, ext = 'mp3' 
  * remaining credits, and approx minutes of Bengali news script voiceover.
  */
 function formatCartesiaDeliveryReport({
-  voice = 'dalia',
+  voice = 'jinnat',
   speed = 1.0,
   format = 'mp3',
   durationSeconds = 0,
@@ -456,7 +455,7 @@ function formatCartesiaDeliveryReport({
   remainingCredits = 0,
   approxMinutes = 0
 } = {}) {
-  const voiceNameBn = voice === 'malia' ? 'মালিয়া (Malia)' : 'দালিয়া (Dalia)';
+  const voiceNameBn = (VOICE_META_MAP[voice] || VOICE_META_MAP.jinnat).displayName;
   const speedSuffix = speed && speed !== 1.0 ? ` [${toBengaliDigits(speed)}x]` : '';
   const formatBadge = String(format || 'mp3').toUpperCase();
   const formattedDur = formatBengaliDurationForFilename(durationSeconds);
@@ -488,8 +487,8 @@ function formatCartesiaDeliveryReport({
 /**
  * Formats interactive voice help guide showing available voices, syntax, speed, and current balance.
  */
-function formatVoiceHelpMessage({ defaultVoice = 'dalia', defaultSpeed = 1.0, defaultFormat = 'mp3', balance = null } = {}) {
-  const currentDefBn = defaultVoice === 'malia' ? 'মালিয়া (Malia)' : 'দালিয়া (Dalia)';
+function formatVoiceHelpMessage({ defaultVoice = 'jinnat', defaultSpeed = 1.0, defaultFormat = 'mp3', balance = null } = {}) {
+  const currentDefBn = (VOICE_META_MAP[defaultVoice] || VOICE_META_MAP.jinnat).displayName;
   const curSpeedBn = toBengaliDigits(defaultSpeed || 1.0);
   const curFmt = String(defaultFormat || 'mp3').toUpperCase();
   const remCreditsBn = Number(balance?.remainingCredits || 0).toLocaleString('bn-BD');
@@ -506,10 +505,12 @@ function formatVoiceHelpMessage({ defaultVoice = 'dalia', defaultSpeed = 1.0, de
   return [
     `🎙️ *মুন্নিসফট ভয়েস নির্বাচন ও কার্তেসিয়া নির্দেশিকা*\n`,
     `📌 *বর্তমান ডিফল্ট:* ${currentDefBn} | স্পিড: *${curSpeedBn}x* | ফরম্যাট: *${curFmt}*\n`,
-    `১️⃣ *দালিয়া (Dalia)* — গম্ভীর ও স্ট্যান্ডার্ড সংবাদ কণ্ঠ`,
-    `   • ব্যবহারের নিয়ম: \`১:\` বা \`দালিয়া:\` বা \`[১]\` বা সরাসরি স্ক্রিপ্ট পাঠান\n`,
-    `২️⃣ *মালিয়া (Malia)* — প্রাঞ্জল ও আকর্ষণীয় সংবাদ কণ্ঠ`,
-    `   • ব্যবহারের নিয়ম: \`২:\` বা \`মালিয়া:\` বা \`[২]\` বা প্রথম লাইনে \`মালিয়া\` লিখুন\n`,
+    `১️⃣ *জিন্নাত (Jinnat)* — প্রাইমারি ও ডিফল্ট সংবাদ কণ্ঠ`,
+    `   • ব্যবহারের নিয়ম: \`১:\` বা \`জিন্নাত:\` বা \`[১]\` বা সরাসরি স্ক্রিপ্ট পাঠান\n`,
+    `২️⃣ *দালিয়া (Dalia)* — গম্ভীর ও স্ট্যান্ডার্ড সংবাদ কণ্ঠ`,
+    `   • ব্যবহারের নিয়ম: \`২:\` বা \`দালিয়া:\` বা \`[২]\` বা প্রথম লাইনে \`দালিয়া\` লিখুন\n`,
+    `৩️⃣ *মালিয়া (Malia)* — প্রাঞ্জল ও আকর্ষণীয় সংবাদ কণ্ঠ`,
+    `   • ব্যবহারের নিয়ম: \`৩:\` বা \`মালিয়া:\` বা \`[৩]\` বা প্রথম লাইনে \`মালিয়া\` লিখুন\n`,
     `⚡ *ভয়েস স্পিড কন্ট্রোল (০.৬x - ১.৫x):*`,
     `   • স্পিড দেখতে: \`speed\` বা \`স্পিড\``,
     `   • ডিফল্ট স্পিড পরিবর্তন: \`speed 1.1\` বা \`স্পিড ১.২\``,
@@ -520,8 +521,9 @@ function formatVoiceHelpMessage({ defaultVoice = 'dalia', defaultSpeed = 1.0, de
     `   • নির্দিষ্ট স্ক্রিপ্টে সাময়িক ফরম্যাট: \`mp3: স্ক্রিপ্ট...\` বা \`wav: স্ক্রিপ্ট...\``,
     `   • (নোট: CapCut, Premiere, InShot, VN সহ সব ভিডিও এডিটরে MP3 ১০০% নির্বিঘ্নে সাপোর্ট করে)\n`,
     `⚙️ *ডিফল্ট ভয়েস পরিবর্তনের কমান্ড:*`,
-    `   • \`ভয়েস ১\` বা \`/voice dalia\` (দালিয়া ডিফল্ট)`,
-    `   • \`ভয়েস ২\` বা \`/voice malia\` (মালিয়া ডিফল্ট)\n`,
+    `   • \`ভয়েস ১\` বা \`/voice jinnat\` (জিন্নাত ডিফল্ট)`,
+    `   • \`ভয়েস ২\` বা \`/voice dalia\` (দালিয়া ডিফল্ট)`,
+    `   • \`ভয়েস ৩\` বা \`/voice malia\` (মালিয়া ডিফল্ট)\n`,
     `📊 *কার্তেসিয়া ব্যালেন্স:*`,
     `   • অবশিষ্ট ক্রেডিট: ${remCreditsBn}`,
     `   • আনুমানিক সময় বাকি: ${timeStr} (বাংলা সংবাদ)`,
@@ -548,7 +550,7 @@ async function synthesizeCartesiaVoice({
   const targetVoice = voice || detectedVoice;
   const targetSpeed = speed !== null && speed !== undefined ? speed : detectedSpeed;
   const targetFormat = String(format || detectedFormat || config.CARTESIA_OUTPUT_FORMAT || 'mp3').toLowerCase().trim() === 'wav' ? 'wav' : 'mp3';
-  const voiceId = DEFAULT_VOICES[targetVoice] || DEFAULT_VOICES.dalia;
+  const voiceId = DEFAULT_VOICES[targetVoice] || DEFAULT_VOICES.jinnat;
   const key = apiKey || config.CARTESIA_API_KEY;
   if (!key) {
     throw new Error('CARTESIA_API_KEY_MISSING');
@@ -1018,22 +1020,15 @@ async function handleGeneratedVoiceMessage({
 
   const targetChat = remoteJid || (msg.chat?.id?._serialized) || msg.from;
 
-  // 1. Group Command: Switch Default Voice to Malia
-  const voiceSwitchMalia = rawBody.match(/^(?:(?:\/|!)?(?:voice|ভয়েস))\s*(?:মালিয়া|মালিয়া|malia|2|২)$/i);
-  if (voiceSwitchMalia) {
-    setCartesiaDefaultVoice(db, 'malia');
-    const reply = '✅ গ্রুপের ডিফল্ট ভয়েস পরিবর্তন করা হয়েছে: *মালিয়া (Malia)*\nএখন থেকে সরাসরি যেকোনো স্ক্রিপ্ট পাঠালে মালিয়ার কণ্ঠে ভয়েস তৈরি হবে।';
-    await sendGroupReply(client, targetChat, reply);
-    return { action: 'DEFAULT_VOICE_CHANGED', voice: 'malia' };
-  }
-
-  // 2. Group Command: Switch Default Voice to Dalia
-  const voiceSwitchDalia = rawBody.match(/^(?:(?:\/|!)?(?:voice|ভয়েস))\s*(?:দালিয়া|দালিয়া|দলিয়া|dalia|1|১)$/i);
-  if (voiceSwitchDalia) {
-    setCartesiaDefaultVoice(db, 'dalia');
-    const reply = '✅ গ্রুপের ডিফল্ট ভয়েস পরিবর্তন করা হয়েছে: *দালিয়া (Dalia)*\nএখন থেকে সরাসরি যেকোনো স্ক্রিপ্ট পাঠালে দালিয়ার কণ্ঠে ভয়েস তৈরি হবে।';
-    await sendGroupReply(client, targetChat, reply);
-    return { action: 'DEFAULT_VOICE_CHANGED', voice: 'dalia' };
+  // 1. Group Command: Switch Default Voice (Jinnat / Dalia / Malia)
+  for (const v of VOICE_OPTIONS) {
+    const switchRegex = new RegExp(`^(?:(?:\\/|!)?(?:voice|ভয়েস))\\s*(?:${v.aliases})$`, 'i');
+    if (switchRegex.test(rawBody)) {
+      setCartesiaDefaultVoice(db, v.key);
+      const reply = `✅ গ্রুপের ডিফল্ট ভয়েস পরিবর্তন করা হয়েছে: *${v.displayName}*\nএখন থেকে সরাসরি যেকোনো স্ক্রিপ্ট পাঠালে ${v.possessive} কণ্ঠে ভয়েস তৈরি হবে।`;
+      await sendGroupReply(client, targetChat, reply);
+      return { action: 'DEFAULT_VOICE_CHANGED', voice: v.key };
+    }
   }
 
   // 3. Group Command: Voice Help / Instructions Guide

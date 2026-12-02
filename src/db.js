@@ -1274,7 +1274,7 @@ const DEFAULT_BOT_SETTINGS = Object.freeze({
   default_video_bill_amount: 350,
   video_customer_escalation_enabled: true,
   ve3_escalation_enabled: true,
-  cartesia_default_voice: 'dalia',
+  cartesia_default_voice: 'jinnat',
   cartesia_default_speed: 1.0,
   cartesia_default_format: 'mp3',
   cartesia_starting_credits: 500000,
@@ -1579,7 +1579,7 @@ function getWhatsappCustomerNote(db, phone) {
  */
 function recordCartesiaUsage(db, {
   scriptHeadline = '',
-  voice = 'dalia',
+  voice = 'jinnat',
   charCount = 0,
   durationSeconds = 0,
   creditsUsed = null
@@ -1593,7 +1593,7 @@ function recordCartesiaUsage(db, {
       db.prepare(`
         INSERT INTO cartesia_usage (script_headline, voice, char_count, duration_seconds, credits_used)
         VALUES (?, ?, ?, ?, ?)
-      `).run(scriptHeadline || '', voice || 'dalia', chars, dur, credits);
+      `).run(scriptHeadline || '', voice || 'jinnat', chars, dur, credits);
     } catch (err) {
       console.warn('[DB] Failed to insert cartesia_usage record:', err.message);
     }
@@ -1673,24 +1673,30 @@ function setCartesiaBalance(db, amount) {
 }
 
 /**
- * Gets the current default voice for the group ('dalia' or 'malia').
+ * Gets the current default voice for the group ('jinnat', 'dalia', or 'malia').
  */
 function getCartesiaDefaultVoice(db) {
-  if (!db) return 'dalia';
+  if (!db) return 'jinnat';
   try {
-    const v = getBotSetting(db, 'cartesia_default_voice', 'dalia');
-    return v === 'malia' ? 'malia' : 'dalia';
+    const v = getBotSetting(db, 'cartesia_default_voice', 'jinnat');
+    if (v === 'dalia' || v === 'malia' || v === 'jinnat') return v;
+    return 'jinnat';
   } catch {
-    return 'dalia';
+    return 'jinnat';
   }
 }
 
 /**
- * Sets the default voice for the group ('dalia' or 'malia').
+ * Sets the default voice for the group ('jinnat', 'dalia', or 'malia').
  */
 function setCartesiaDefaultVoice(db, voice) {
   const cleanVoice = String(voice || '').toLowerCase().trim();
-  const targetVoice = cleanVoice === 'malia' || cleanVoice === 'মালিয়া' || cleanVoice === 'মালিয়া' || cleanVoice === '2' || cleanVoice === '২' ? 'malia' : 'dalia';
+  let targetVoice = 'jinnat';
+  if (cleanVoice === 'malia' || cleanVoice === 'মালিয়া' || cleanVoice === 'মালিয়া' || cleanVoice === '3' || cleanVoice === '৩') {
+    targetVoice = 'malia';
+  } else if (cleanVoice === 'dalia' || cleanVoice === 'দালিয়া' || cleanVoice === 'দালিয়া' || cleanVoice === 'দলিয়া' || cleanVoice === 'দলিয়া' || cleanVoice === '2' || cleanVoice === '২') {
+    targetVoice = 'dalia';
+  }
   if (db && typeof setBotSetting === 'function') {
     try {
       setBotSetting(db, 'cartesia_default_voice', targetVoice);

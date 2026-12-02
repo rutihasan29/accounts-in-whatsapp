@@ -41,6 +41,7 @@ module.exports = {
   AUTO_UPDATE_BRANCH: process.env.AUTO_UPDATE_BRANCH || '',
   CARTESIA_API_KEY: process.env.CARTESIA_API_KEY || '',
   CARTESIA_MODEL_ID: process.env.CARTESIA_MODEL_ID || 'sonic-3.6',
+  CARTESIA_VOICE_JINNAT: process.env.CARTESIA_VOICE_JINNAT || '078e6bfd-947f-4e6f-9983-bacad2bb0c0a',
   CARTESIA_VOICE_DALIA: process.env.CARTESIA_VOICE_DALIA || 'b01f022f-dec6-458c-9b5c-8189a0ffea0b',
   CARTESIA_VOICE_MALIA: process.env.CARTESIA_VOICE_MALIA || '07febb56-f8ad-48e1-acd0-1ace10d69823',
   CARTESIA_OUTPUT_FORMAT: process.env.CARTESIA_OUTPUT_FORMAT || 'mp3',
