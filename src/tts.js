@@ -709,10 +709,13 @@ async function resolveChatNameSafe(msg, client) {
   const candidates = [
     msg._data?.chat?.name,
     msg._data?.chat?.formattedTitle,
+    msg._data?.chat?.groupMetadata?.subject,
+    msg._data?.groupSubject,
     msg._data?.formattedTitle,
     msg._data?.name,
     msg.chat?.name,
-    msg.chat?.formattedTitle
+    msg.chat?.formattedTitle,
+    msg.chat?.groupMetadata?.subject
   ];
   for (const c of candidates) {
     if (c && typeof c === 'string' && c.trim()) return c.trim();
@@ -745,7 +748,7 @@ async function resolveChatNameSafe(msg, client) {
             });
           }
           if (chat) {
-            return chat.formattedTitle || chat.name || chat.contact?.name || chat.__x_formattedTitle || chat.__x_name || '';
+            return chat.formattedTitle || chat.name || chat.groupMetadata?.subject || chat.contact?.name || chat.__x_formattedTitle || chat.__x_name || '';
           }
           return '';
         } catch {
@@ -763,7 +766,7 @@ async function resolveChatNameSafe(msg, client) {
         try {
           if (window.WWebJS && typeof window.WWebJS.getChat === 'function') {
             const rawChat = await window.WWebJS.getChat(jid, { getAsModel: false });
-            return rawChat?.formattedTitle || rawChat?.name || rawChat?.contact?.name || '';
+            return rawChat?.formattedTitle || rawChat?.name || rawChat?.groupMetadata?.subject || rawChat?.contact?.name || '';
           }
         } catch {}
         return '';
@@ -776,7 +779,9 @@ async function resolveChatNameSafe(msg, client) {
   if (client && typeof client.getChatById === 'function' && remoteJid) {
     try {
       const c = await client.getChatById(remoteJid);
-      if (c && (c.name || c.formattedTitle)) return c.name || c.formattedTitle;
+      if (c && (c.name || c.formattedTitle || c.groupMetadata?.subject)) {
+        return c.name || c.formattedTitle || c.groupMetadata?.subject;
+      }
     } catch {}
   }
 
@@ -784,7 +789,9 @@ async function resolveChatNameSafe(msg, client) {
   if (typeof msg.getChat === 'function') {
     try {
       const c = await msg.getChat();
-      if (c && (c.name || c.formattedTitle)) return c.name || c.formattedTitle;
+      if (c && (c.name || c.formattedTitle || c.groupMetadata?.subject)) {
+        return c.name || c.formattedTitle || c.groupMetadata?.subject;
+      }
     } catch (err) {
       // Swallowed safely - error 'r' is handled by other layers
     }
@@ -826,12 +833,12 @@ async function discoverGeneratedVoiceGroup(client) {
           return chats
             .filter((c) => {
               if (!c.isGroup) return false;
-              const name = c.name || c.formattedTitle || c.__x_formattedTitle || c.__x_name || '';
+              const name = c.name || c.formattedTitle || c.groupMetadata?.subject || c.__x_formattedTitle || c.__x_name || '';
               return isMatch(name);
             })
             .map((c) => ({
               jid: c.id?._serialized,
-              name: c.name || c.formattedTitle || c.__x_formattedTitle || c.__x_name || ''
+              name: c.name || c.formattedTitle || c.groupMetadata?.subject || c.__x_formattedTitle || c.__x_name || ''
             }))
             .filter((c) => Boolean(c.jid));
         } catch {
@@ -858,7 +865,7 @@ async function discoverGeneratedVoiceGroup(client) {
       if (Array.isArray(chats)) {
         for (const c of chats) {
           if (c?.isGroup) {
-            const cName = c.name || c.formattedTitle || '';
+            const cName = c.name || c.formattedTitle || c.groupMetadata?.subject || '';
             if (isGeneratedVoiceGroup(cName)) {
               const jid = c.id?._serialized;
               if (jid && !knownGeneratedVoiceChatIds.has(jid)) {
@@ -1269,6 +1276,14 @@ async function handleGeneratedVoiceMessage({
     };
   } catch (err) {
     console.error('[GENERATED_VOICE] Error generating or sending voice:', err);
+    if (client && typeof client.sendMessage === 'function' && targetChat) {
+      const errMsg = err?.message === 'CARTESIA_API_KEY_MISSING'
+        ? '❌ কার্তেসিয়া ভয়েস তৈরি করতে সমস্যা হয়েছে: সার্ভারের .env ফাইলে CARTESIA_API_KEY সেট করা নেই।'
+        : `❌ কার্তেসিয়া ভয়েস তৈরি করতে সমস্যা হয়েছে: ${String(err?.message || 'অজানা ত্রুটি').slice(0, 180)}`;
+      try {
+        await sendGroupReply(client, targetChat, errMsg);
+      } catch (_) {}
+    }
     throw err;
   } finally {
     if (msgKey) inFlightGeneratedVoiceMsgIds.delete(msgKey);

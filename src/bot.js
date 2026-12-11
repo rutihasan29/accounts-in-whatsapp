@@ -1185,6 +1185,15 @@ async function handleMessageCreate({
       console.log(`[GENERATED_VOICE] Group ${remoteChat} (resolved name: "${genVoiceRes?.resolvedName || ''}") did not match target group or was ignored.`);
     } catch (err) {
       console.error('[GENERATED_VOICE] Error processing group message:', err);
+      if (!isTestEnv()) {
+        sendSystemAlertToPreenan({
+          client,
+          db,
+          context: 'Cartesia Generated Voice Group Failure',
+          error: err.message,
+          logs: { remoteChat, msgId: msg.id?._serialized }
+        }).catch(() => {});
+      }
     }
     return { action: 'IGNORED_GROUP' };
   }

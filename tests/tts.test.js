@@ -13,6 +13,7 @@ const {
   extractFormatFromPrefix,
   isGeneratedVoiceGroup,
   handleGeneratedVoiceMessage,
+  resolveChatNameSafe,
   discoverGeneratedVoiceGroup,
   formatCartesiaDeliveryReport,
   isCartesiaBotSystemMessage,
@@ -1152,6 +1153,54 @@ describe('Cartesia TTS Module - TDD', () => {
       });
 
       assert.equal(res.action, 'IGNORED_MEDIA_OR_EMPTY');
+    });
+
+    test('resolveChatNameSafe falls back to groupSubject / groupMetadata.subject', async () => {
+      const nameFromDataSubject = await resolveChatNameSafe({
+        _data: { groupSubject: 'জেনারেটেড ভয়েস' }
+      }, {});
+      assert.equal(nameFromDataSubject, 'জেনারেটেড ভয়েস');
+
+      const nameFromMetadataSubject = await resolveChatNameSafe({
+        chat: { groupMetadata: { subject: 'Generated Voice' } }
+      }, {});
+      assert.equal(nameFromMetadataSubject, 'Generated Voice');
+    });
+
+    test('handleGeneratedVoiceMessage notifies group when synthesis fails (e.g. missing API key)', async () => {
+      const groupJid = '1203639999999@g.us';
+      const chat = { id: { _serialized: groupJid }, name: 'generated voice', isGroup: true };
+      const sentReplies = [];
+
+      const mockClient = {
+        sendMessage: async (target, content) => {
+          sentReplies.push({ target, content });
+          return { id: { _serialized: 'err-reply-01' } };
+        }
+      };
+
+      const msg = {
+        id: { _serialized: 'script-err-001', remote: groupJid },
+        type: 'chat',
+        body: 'সিলেটের বন্যা পরিস্থিতি নিয়ে জরুরি সংবাদ বুলেটিন।',
+        getChat: async () => chat
+      };
+
+      await assert.rejects(
+        () => handleGeneratedVoiceMessage({
+          msg,
+          client: mockClient,
+          normalizeScriptFn: async (s) => s,
+          synthesizeFn: async () => { throw new Error('CARTESIA_API_KEY_MISSING'); }
+        }),
+        /CARTESIA_API_KEY_MISSING/
+      );
+
+      assert.equal(sentReplies.length, 1);
+      assert.equal(sentReplies[0].target, groupJid);
+      assert.ok(sentReplies[0].content.includes('❌ কার্তেসিয়া ভয়েস তৈরি করতে সমস্যা হয়েছে'));
+      assert.ok(sentReplies[0].content.includes('CARTESIA_API_KEY'));
+      assert.equal(isCartesiaBotSystemMessage(sentReplies[0].content), true);
     });
   });
 });

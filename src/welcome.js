@@ -83,6 +83,31 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Generates a randomized integer delay (in ms) between minMs and maxMs inclusive.
+ */
+function getRandomDelayMs(minMs, maxMs, randomFn = Math.random) {
+  const min = Math.max(0, Math.round(minMs));
+  const max = Math.max(min, Math.round(maxMs));
+  if (min === max) return min;
+  return Math.floor(min + randomFn() * (max - min + 1));
+}
+
+/**
+ * Computes anti-ban pacing delay range [minMs, maxMs] for a welcome sequence message.
+ * Initial pre-reply delay uses a compact range (800-1800ms) for fast first response.
+ */
+function computeWelcomeDelayRange(type, delayMs = 1500, isInitial = false) {
+  if (!delayMs || delayMs <= 0) return [0, 0];
+  if (isInitial) {
+    return [800, 1800];
+  }
+  if (type === 'audio' || type === 'link' || type === 'image') {
+    return [Math.max(delayMs + 1000, 2500), Math.max(delayMs + 3000, 4500)];
+  }
+  return [Math.max(delayMs, 1500), Math.max(delayMs + 1700, 3200)];
+}
+
 async function sendWithTimeout(promise, timeoutMs = 25000) {
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
@@ -103,7 +128,9 @@ async function sendWelcomeDemo({
   messages = null,
   delayMs = 1500,
   force = false,
-  MediaClass = MessageMedia
+  MediaClass = MessageMedia,
+  randomFn = Math.random,
+  sleepFn = sleep
 }) {
   if (!client || typeof client.sendMessage !== 'function' || !targetChat) {
     return { success: false, error: 'INVALID_CLIENT_OR_TARGET' };
@@ -140,6 +167,11 @@ async function sendWelcomeDemo({
   if (targetChat) activeWelcomeDemoChats.add(targetChat);
 
   try {
+    if (delayMs > 0) {
+      const [initMin, initMax] = computeWelcomeDelayRange('initial', delayMs, true);
+      await sleepFn(getRandomDelayMs(initMin, initMax, randomFn));
+    }
+
     for (let i = 0; i < msgList.length; i++) {
       const item = msgList[i];
       try {
@@ -247,17 +279,11 @@ async function sendWelcomeDemo({
         console.error(`[WELCOME_DEMO] Error sending message ${i + 1} (${item.type}):`, sendErr.message);
       }
 
-      // Enforce pacing between sequential messages to guarantee chronological ordering on mobile clients
+      // Enforce randomized anti-ban pacing between sequential messages to maintain human-like cadence
       if (delayMs > 0 && i < msgList.length - 1) {
-        let waitTime = delayMs;
-        if (item.type === 'audio') {
-          waitTime = Math.max(delayMs, 2000);
-        } else if (item.type === 'link' || item.type === 'image') {
-          waitTime = Math.max(delayMs, 2000);
-        } else {
-          waitTime = Math.max(delayMs, 1200);
-        }
-        await sleep(waitTime);
+        const [minWait, maxWait] = computeWelcomeDelayRange(item.type, delayMs, false);
+        const waitTime = getRandomDelayMs(minWait, maxWait, randomFn);
+        await sleepFn(waitTime);
       }
     }
   } finally {
@@ -289,5 +315,7 @@ module.exports = {
   activeWelcomeDemoChats,
   activeSendingLocks,
   resolveAssetPath,
-  sleep
+  sleep,
+  getRandomDelayMs,
+  computeWelcomeDelayRange
 };

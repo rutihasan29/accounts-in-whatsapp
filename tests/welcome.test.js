@@ -348,4 +348,42 @@ describe('Welcome Demo Module', () => {
     const res1 = await p1;
     assert.strictEqual(res1.success, true);
   });
+
+  it('sendWelcomeDemo applies compact initial first-reply random delay (800-1800ms) and randomized inter-message jitter', async () => {
+    const mockClient = {
+      sendMessage: async () => ({ id: { _serialized: 'msg_rnd' } })
+    };
+
+    const recordedDelaysLow = [];
+    await sendWelcomeDemo({
+      client: mockClient,
+      targetChat: '8801766666661@c.us',
+      messages: [
+        { type: 'text', text: 'First msg' },
+        { type: 'audio', filename: 'jinnat.mp3' },
+        { type: 'text', text: 'Last msg' }
+      ],
+      delayMs: 1500,
+      randomFn: () => 0,
+      sleepFn: async (ms) => { recordedDelaysLow.push(ms); }
+    });
+
+    assert.deepStrictEqual(recordedDelaysLow, [800, 1500, 2500]);
+
+    const recordedDelaysHigh = [];
+    await sendWelcomeDemo({
+      client: mockClient,
+      targetChat: '8801766666662@c.us',
+      messages: [
+        { type: 'text', text: 'First msg' },
+        { type: 'audio', filename: 'jinnat.mp3' },
+        { type: 'text', text: 'Last msg' }
+      ],
+      delayMs: 1500,
+      randomFn: () => 0.9999,
+      sleepFn: async (ms) => { recordedDelaysHigh.push(ms); }
+    });
+
+    assert.deepStrictEqual(recordedDelaysHigh, [1800, 3200, 4500]);
+  });
 });
