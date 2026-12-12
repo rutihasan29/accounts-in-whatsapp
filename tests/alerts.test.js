@@ -13,7 +13,7 @@ describe('System & UI Change Alerts for Preenan', () => {
     recentAlertHistory.clear();
   });
 
-  it('records system alert in DB and sends formatted WhatsApp alert to Preenan (+8801534323811)', async () => {
+  it('records system alert in DB and sends formatted WhatsApp alert to Preenan (+8801605154774)', async () => {
     const db = initDb(':memory:');
     const sentMessages = [];
     const mockClient = {
@@ -33,9 +33,9 @@ describe('System & UI Change Alerts for Preenan', () => {
     });
 
     assert.strictEqual(res.sent, true);
-    assert.strictEqual(res.recipient, '8801534323811');
+    assert.strictEqual(res.recipient, '8801605154774');
     assert.strictEqual(sentMessages.length, 1);
-    assert.strictEqual(sentMessages[0].jid, '8801534323811@c.us');
+    assert.strictEqual(sentMessages[0].jid, '8801605154774@c.us');
     assert.ok(sentMessages[0].text.includes('মুন্নিসফট বট সতর্কতা'));
     assert.ok(sentMessages[0].text.includes('DOM Selector Changed'));
     assert.ok(sentMessages[0].text.includes('Audio element not found'));
@@ -45,7 +45,7 @@ describe('System & UI Change Alerts for Preenan', () => {
     const alerts = getRecentSystemAlerts(db);
     assert.strictEqual(alerts.length, 1);
     assert.strictEqual(alerts[0].context, 'DOM Selector Changed');
-    assert.strictEqual(alerts[0].recipient, '8801534323811');
+    assert.strictEqual(alerts[0].recipient, '8801605154774');
     assert.strictEqual(alerts[0].sent_status, 'SENT');
 
     db.close();
@@ -172,7 +172,7 @@ describe('System & UI Change Alerts for Preenan', () => {
     clearInterval(interval);
 
     assert.ok(sentMessages.length >= 1, 'Watchdog must send alert to Preenan upon UI health failure');
-    assert.strictEqual(sentMessages[0].jid, '8801534323811@c.us');
+    assert.strictEqual(sentMessages[0].jid, '8801605154774@c.us');
     assert.ok(sentMessages[0].text.includes('WhatsApp Web UI Health Failure'));
 
     db.close();

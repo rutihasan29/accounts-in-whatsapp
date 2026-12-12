@@ -51,6 +51,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
       assert.strictEqual(getBotSetting(db, 'auto_audio_billing_enabled', true), true);
       assert.strictEqual(getBotSetting(db, 'video_customer_escalation_enabled', true), true);
       assert.strictEqual(getBotSetting(db, 've3_escalation_enabled', true), true);
+      assert.strictEqual(getBotSetting(db, 'va2_forward_enabled', true), false);
 
       const all = getAllBotSettings(db);
       assert.strictEqual(all.aircheck_enabled, true);
@@ -59,6 +60,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
       assert.strictEqual(all.auto_audio_billing_enabled, true);
       assert.strictEqual(all.video_customer_escalation_enabled, true);
       assert.strictEqual(all.ve3_escalation_enabled, true);
+      assert.strictEqual(all.va2_forward_enabled, false);
       db.close();
     });
   });
@@ -366,6 +368,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
 
     it('when ai_classifier_enabled is default (true), customer script messages are sent to the classifier', async () => {
       const db = initDb(':memory:');
+      setBotSetting(db, 'va2_forward_enabled', true);
       let classifierCalled = false;
       const mockChat = {
         id: { _serialized: '8801712345678@c.us' },
@@ -432,7 +435,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-103', id: 'va2-audio-reply-103' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -469,7 +472,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
 
       // Verify customer was NOT sent any audio, and VA2 was asked to edit quoting the script
       assert.strictEqual(sentMessages.length, 1);
-      assert.strictEqual(sentMessages[0].jid, '8801307760509@c.us');
+      assert.strictEqual(sentMessages[0].jid, '8801783615366@c.us');
       assert.strictEqual(sentMessages[0].content, 'এটা এডিট করে, স্ক্রিপ্টে রিপ্লাই দিয়ে পাঠান');
       assert.strictEqual(sentMessages[0].options.quotedMessageId, 'va2-fwd-msg-102');
 
@@ -504,7 +507,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-303', id: 'va2-audio-reply-303' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -544,7 +547,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
 
       // VA2 receives quoted instruction on the job's script message
       assert.strictEqual(sentMessages.length, 1);
-      assert.strictEqual(sentMessages[0].jid, '8801307760509@c.us');
+      assert.strictEqual(sentMessages[0].jid, '8801783615366@c.us');
       assert.strictEqual(sentMessages[0].content, 'এটা এডিট করে, স্ক্রিপ্টে রিপ্লাই দিয়ে পাঠান');
       assert.strictEqual(sentMessages[0].options.quotedMessageId, 'va2-fwd-msg-302');
 
@@ -579,7 +582,7 @@ describe('Bot Feature Toggles Runtime Integration', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-203', id: 'va2-audio-reply-203' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -708,6 +711,60 @@ describe('Bot Feature Toggles Runtime Integration', () => {
       assert.ok(sentMessages[0].jid.includes('8801831366604'));
       assert.ok(sentMessages[0].text.includes('Ami ki apnader office e ashte pari?'));
       assert.ok(sentMessages[0].text.includes('8801700000000'));
+      db.close();
+    });
+  });
+
+  describe('va2_forward_enabled Toggle', () => {
+    it('when va2_forward_enabled is default (false), customer voice scripts do not send "ওকে" or forward to VA2', async () => {
+      const db = initDb(':memory:');
+      setBotSetting(db, 'welcome_demo_enabled', false);
+      const sentMessages = [];
+      const mockChat = {
+        id: { _serialized: '8801712345678@c.us' },
+        fetchMessages: async () => [{ fromMe: false, body: 'ভয়েস দেন: ঢাকার নতুন খবর' }],
+        sendMessage: async (text) => {
+          sentMessages.push({ jid: 'customer', text });
+          return { id: { _serialized: 'cust-ok' } };
+        }
+      };
+      const mockClient = {
+        info: { wid: { user: '8801340517587' } },
+        getContactById: async () => ({ isMyContact: false, name: 'Customer Test' }),
+        sendMessage: async (jid, text) => {
+          sentMessages.push({ jid, text });
+          return { id: { _serialized: 'va2-fwd' } };
+        }
+      };
+      const mockMsg = {
+        fromMe: false,
+        from: '8801712345678@c.us',
+        to: '8801340517587@c.us',
+        body: 'ভয়েস দেন: ঢাকার নতুন খবর',
+        getChat: async () => mockChat
+      };
+
+      const res = await handleMessageCreate({
+        msg: mockMsg,
+        client: mockClient,
+        db,
+        classifierFn: async () => ({ classification: 'VOICE_JOB', extracted_script: 'ঢাকার নতুন খবর' })
+      });
+
+      assert.strictEqual(res?.action, 'VA2_FORWARD_DISABLED');
+      assert.strictEqual(sentMessages.length, 0);
+
+      setBotSetting(db, 'va2_forward_enabled', true);
+      const resEnabled = await handleMessageCreate({
+        msg: mockMsg,
+        client: mockClient,
+        db,
+        classifierFn: async () => ({ classification: 'VOICE_JOB', extracted_script: 'ঢাকার নতুন খবর' })
+      });
+
+      assert.strictEqual(resEnabled?.action, 'VOICE_JOB_DISPATCHED');
+      assert.ok(sentMessages.some(m => m.jid === 'customer' && m.text === 'ওকে'));
+      assert.ok(sentMessages.some(m => m.jid === '8801783615366@c.us'));
       db.close();
     });
   });

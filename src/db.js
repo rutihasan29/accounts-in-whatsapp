@@ -1274,6 +1274,7 @@ const DEFAULT_BOT_SETTINGS = Object.freeze({
   default_video_bill_amount: 350,
   video_customer_escalation_enabled: true,
   ve3_escalation_enabled: true,
+  va2_forward_enabled: false,
   cartesia_default_voice: 'jinnat',
   cartesia_default_speed: 1.0,
   cartesia_default_format: 'mp3',

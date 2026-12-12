@@ -41,7 +41,10 @@ test('handleMessageCreate triggers classifier on incoming customer message', asy
 
   // Dummy DB instance
   const mockDb = {
-    prepare: () => ({ get: () => null, run: () => ({}) })
+    prepare: (sql) => ({
+      get: (arg) => (sql && sql.includes('bot_settings') && arg === 'va2_forward_enabled' ? { value: 'true' } : null),
+      run: () => ({})
+    })
   };
 
   // We can pass classifier mock through env or dependency injection
@@ -239,8 +242,10 @@ test('handleMessageCreate classifies existing contact where welcome demo was alr
   };
   // DB returns existing lead with welcome_sent = 1
   const mockDb = {
-    prepare: () => ({
-      get: () => ({ phone_number: '8801799999999', status: 'PENDING', welcome_sent: 1 }),
+    prepare: (sql) => ({
+      get: (arg) => (sql && sql.includes('bot_settings') && arg === 'va2_forward_enabled'
+        ? { value: 'true' }
+        : { phone_number: '8801799999999', status: 'PENDING', welcome_sent: 1 }),
       run: () => ({})
     })
   };
@@ -362,7 +367,12 @@ test('handleMessageCreate fast-paths customer replying "জি" to pending scrip
     }
   };
   const mockDb = {
-    prepare: () => ({ get: () => ({ phone_number: '8801831952526', welcome_sent: 1 }), run: () => ({}) })
+    prepare: (sql) => ({
+      get: (arg) => (sql && sql.includes('bot_settings') && arg === 'va2_forward_enabled'
+        ? { value: 'true' }
+        : { phone_number: '8801831952526', welcome_sent: 1 }),
+      run: () => ({})
+    })
   };
 
   schedulePendingConfirmation({
@@ -396,7 +406,7 @@ test('handleMessageCreate fast-paths customer replying "জি" to pending scrip
   // Check customer received "ওকে"
   assert.ok(sentMessages.some(m => m.jid === 'customer' && m.text === 'ওকে'));
   // Check VA2 received script
-  assert.ok(sentMessages.some(m => m.jid.includes('8801307760509') && m.text.includes('নবাবপুর ফুড সিটি হাউসের স্পেশাল স্ক্রিপ্ট')));
+  assert.ok(sentMessages.some(m => m.jid.includes('8801783615366') && m.text.includes('নবাবপুর ফুড সিটি হাউসের স্পেশাল স্ক্রিপ্ট')));
   clearAllPendingConfirmations();
 });
 

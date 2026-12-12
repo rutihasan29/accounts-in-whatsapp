@@ -24,12 +24,12 @@ const {
 describe('Voice Artist Recognition & Automated Billing Suite', () => {
   it('recognizes VA2 and VA3 phone numbers in getVoiceArtistPhones and isVaPhoneMatch', () => {
     const phones = getVoiceArtistPhones();
-    assert.ok(phones.includes('8801307760509'), 'Must include VA2');
+    assert.ok(phones.includes('8801783615366'), 'Must include VA2');
     assert.ok(phones.includes('8801844674843'), 'Must include VA3');
 
-    assert.strictEqual(isVaPhoneMatch('8801307760509'), true);
-    assert.strictEqual(isVaPhoneMatch('01307760509'), true);
-    assert.strictEqual(isVaPhoneMatch('+8801307760509'), true);
+    assert.strictEqual(isVaPhoneMatch('8801783615366'), true);
+    assert.strictEqual(isVaPhoneMatch('01783615366'), true);
+    assert.strictEqual(isVaPhoneMatch('+8801783615366'), true);
 
     assert.strictEqual(isVaPhoneMatch('8801844674843'), true);
     assert.strictEqual(isVaPhoneMatch('01844674843'), true);

@@ -798,7 +798,7 @@ function getVoiceArtistPhones() {
   if (Array.isArray(config.VA_PHONES)) {
     list.push(...config.VA_PHONES);
   }
-  list.push('8801307760509', '8801844674843', '8801568618636');
+  list.push('8801783615366', '8801844674843', '8801568618636');
   return [...new Set(list.map(p => String(p).replace(/\D/g, '')).filter(Boolean))];
 }
 
@@ -815,7 +815,12 @@ function getCachedVaLids(db) {
   try {
     const rows = getAllCachedStaffLids(db);
     return rows
-      .filter(r => r.staff_role && r.staff_role.toUpperCase().startsWith('VA') && r.lid)
+      .filter(r =>
+        r.staff_role &&
+        r.staff_role.toUpperCase().startsWith('VA') &&
+        r.lid &&
+        (!r.phone_number || isVaPhoneMatch(r.phone_number))
+      )
       .map(r => String(r.lid).trim());
   } catch {
     return [];
@@ -1419,7 +1424,7 @@ async function handleMessageCreate({
     }
 
     const cleanSender = String(msg.from || msg.id?.remote || '').split('@')[0].split(':')[0].replace(/\D/g, '');
-    const cleanVa2 = String(config.VA2_PHONE || '8801307760509').replace(/\D/g, '');
+    const cleanVa2 = String(config.VA2_PHONE || '8801783615366').replace(/\D/g, '');
     let isVa = await isVoiceArtistMessage({ msg, rawSender, cleanSender, client, db });
 
     if (isVa) {
@@ -1830,7 +1835,7 @@ async function handleMessageCreate({
 
     try {
       const phone = await resolveCustomerPhone({ client, recipient: rawSender, msg });
-      const cleanPreenan = String(config.PREENAN_PHONE || '8801534323811').replace(/\D/g, '');
+      const cleanPreenan = String(config.PREENAN_PHONE || '8801605154774').replace(/\D/g, '');
       const isPreenan = isPhoneMatch(cleanSender, cleanPreenan) || (phone && isPhoneMatch(phone, cleanPreenan));
       const msgText = String(msg.body || '').trim();
 
@@ -2063,7 +2068,7 @@ async function handleMessageCreate({
     return { action: 'IGNORED_GROUP' };
   }
 
-  const cleanVa2 = String(config.VA2_PHONE || '8801307760509').replace(/\D/g, '');
+  const cleanVa2 = String(config.VA2_PHONE || '8801783615366').replace(/\D/g, '');
   const toUser = extractUser(msg.to);
   const remoteUser = extractUser(msg.id?.remote);
   let isVa = isVaPhoneMatch(toUser) || isVaPhoneMatch(remoteUser) || isVaPhoneMatch(recipient);
@@ -2899,7 +2904,7 @@ async function recoverPendingWorkflows({ client, db, handleMessageCreateFn = han
 
     console.log(`[RECOVERY] Found ${pendingOrders.length} pending voice job order(s). Checking VA2 chat for offline audio...`);
 
-    const cleanVa2 = String(config.VA2_PHONE || '8801307760509').replace(/\D/g, '');
+    const cleanVa2 = String(config.VA2_PHONE || '8801783615366').replace(/\D/g, '');
     const va2Jid = `${cleanVa2}@c.us`;
     const cachedVa2Lid = getCachedStaffLid(db, 'VA2') || getCachedStaffLid(db, 'va2');
 
@@ -3095,7 +3100,7 @@ async function catchupUnreadCustomerMessages({ client, db, handleMessageCreateFn
     }
 
     const myUser = getMyUser(client);
-    const cleanVa2 = String(config.VA2_PHONE || '8801307760509').replace(/\D/g, '');
+    const cleanVa2 = String(config.VA2_PHONE || '8801783615366').replace(/\D/g, '');
     const cleanVe3 = String(config.VE3_PHONE || '8801831366604').replace(/\D/g, '');
 
     const unreadChats = (chats || []).filter(c => {
@@ -3213,7 +3218,7 @@ function setupBotHandlers({ client, db }) {
     // Proactively resolve and cache Voice Artists' LIDs (VA2, VA3, etc.)
     try {
       const vaList = [
-        { role: 'VA2', phone: String(config.VA2_PHONE || '8801307760509').replace(/\D/g, '') },
+        { role: 'VA2', phone: String(config.VA2_PHONE || '8801783615366').replace(/\D/g, '') },
         { role: 'VA3', phone: String(config.VA3_PHONE || '8801844674843').replace(/\D/g, '') }
       ];
       if (client && typeof client.getContactById === 'function') {

@@ -799,6 +799,7 @@ describe('Database Module', () => {
       assert.strictEqual(getBotSetting(db, 'auto_audio_billing_enabled'), true);
       assert.strictEqual(getBotSetting(db, 'video_customer_escalation_enabled'), true);
       assert.strictEqual(getBotSetting(db, 've3_escalation_enabled'), true);
+      assert.strictEqual(getBotSetting(db, 'va2_forward_enabled'), false);
 
       const all = getAllBotSettings(db);
       assert.deepStrictEqual(all, DEFAULT_BOT_SETTINGS);
@@ -852,6 +853,7 @@ describe('Database Module', () => {
       assert.strictEqual(all.welcome_demo_enabled, true); // untouched default
       assert.strictEqual(all.video_customer_escalation_enabled, true); // untouched default
       assert.strictEqual(all.ve3_escalation_enabled, true); // untouched default
+      assert.strictEqual(all.va2_forward_enabled, false); // untouched default
       assert.strictEqual(all.custom_extra_param, 'custom_value');
 
       // Test with custom defaults override

@@ -236,6 +236,19 @@ async function handleClassificationAction({
       }
     }
 
+    // 0. Check if VA2 auto-forwarding toggle is enabled (OFF by default)
+    const va2ForwardEnabled = db ? getBotSetting(db, 'va2_forward_enabled', false) : false;
+    if (!va2ForwardEnabled) {
+      console.log(`[DISPATCH] VA2 forward is disabled (va2_forward_enabled=false). Skipping "ওকে" and VA2 forward for customer +${cleanCustomerPhone}.`);
+      return {
+        action: 'VA2_FORWARD_DISABLED',
+        details: {
+          customerPhone: cleanCustomerPhone,
+          script: scriptBody
+        }
+      };
+    }
+
     // 1. Reply "ওকে" to customer
     if (chat && typeof chat.sendMessage === 'function') {
       try {
@@ -252,7 +265,7 @@ async function handleClassificationAction({
     }
 
     // 2. Forward to VA2 (Strict rule: NEVER send customer phone number OR name to VA2; strictly script only)
-    const cleanVa2 = String(config.VA2_PHONE || '8801307760509').replace(/\D/g, '');
+    const cleanVa2 = String(config.VA2_PHONE || '8801783615366').replace(/\D/g, '');
     const va2Jid = `${cleanVa2}@c.us`;
     const headline = typeof extractHeadline === 'function' ? extractHeadline(scriptBody) : 'ভয়েস স্ক্রিপ্ট';
     const orderId = `VJO-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;

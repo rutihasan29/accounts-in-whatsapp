@@ -5,7 +5,7 @@ const recentAlertHistory = new Map();
 const ALERT_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes cooldown per context
 
 /**
- * Sends a high-priority system/UI alert with diagnostics to Preenan (WhatsApp +8801534323811)
+ * Sends a high-priority system/UI alert with diagnostics to Preenan (WhatsApp +8801605154774)
  */
 async function sendSystemAlertToPreenan({
   client,
@@ -15,7 +15,7 @@ async function sendSystemAlertToPreenan({
   logs = null,
   force = false
 } = {}) {
-  const cleanPreenan = String(config.PREENAN_PHONE || '8801534323811').replace(/\D/g, '');
+  const cleanPreenan = String(config.PREENAN_PHONE || '8801605154774').replace(/\D/g, '');
   const preenanJid = `${cleanPreenan}@c.us`;
   const alertKey = String(context || 'GENERAL_ERROR');
 

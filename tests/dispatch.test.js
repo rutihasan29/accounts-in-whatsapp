@@ -7,9 +7,11 @@ const {
   getPendingConfirmation,
   clearAllPendingConfirmations
 } = require('../src/dispatch');
-const { initDb } = require('../src/db');
+const { initDb, setBotSetting } = require('../src/db');
 
 test('handleClassificationAction routes VOICE_JOB to customer and VA2', async () => {
+  const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   const sentMessages = [];
   const mockClient = {
     sendMessage: async (jid, text) => {
@@ -33,7 +35,8 @@ test('handleClassificationAction routes VOICE_JOB to customer and VA2', async ()
       extracted_script: 'My voiceover script text'
     },
     customerPhone: '8801700000000',
-    customerName: 'Rahim'
+    customerName: 'Rahim',
+    db
   });
 
   assert.equal(res.action, 'VOICE_JOB_DISPATCHED');
@@ -41,14 +44,17 @@ test('handleClassificationAction routes VOICE_JOB to customer and VA2', async ()
   // Check customer received "ওকে"
   assert.ok(sentMessages.some(m => m.jid === 'customer' && m.text === 'ওকে'));
   // Check VA2 received script ONLY, and NEVER customer name or phone number
-  const va2Msg = sentMessages.find(m => m.jid.includes('8801307760509'));
+  const va2Msg = sentMessages.find(m => m.jid.includes('8801783615366'));
   assert.ok(va2Msg);
   assert.ok(va2Msg.text.includes('My voiceover script text'));
   assert.ok(!va2Msg.text.includes('Rahim'), 'VA2 must never receive customer name');
   assert.ok(!va2Msg.text.includes('8801700000000'), 'VA2 must never receive customer phone number');
+  db.close();
 });
 
 test('handleClassificationAction routes VOICE_JOB with latestMessageText fallback and gracefully handles chat error', async () => {
+  const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   const sentMessages = [];
   const mockClient = {
     sendMessage: async (jid, text) => {
@@ -69,12 +75,14 @@ test('handleClassificationAction routes VOICE_JOB with latestMessageText fallbac
       classification: 'VOICE_JOB'
     },
     customerPhone: '8801700000000',
-    latestMessageText: 'Fallback script content'
+    latestMessageText: 'Fallback script content',
+    db
   });
 
   assert.equal(res.action, 'VOICE_JOB_DISPATCHED');
   assert.equal(res.details.script, 'Fallback script content');
-  assert.ok(sentMessages.some(m => m.jid.includes('8801307760509') && m.text.includes('Fallback script content')));
+  assert.ok(sentMessages.some(m => m.jid.includes('8801783615366') && m.text.includes('Fallback script content')));
+  db.close();
 });
 
 test('handleClassificationAction routes SCRIPT_PENDING_CONFIRMATION to customer', async () => {
@@ -176,6 +184,8 @@ test('handleClassificationAction escalates any unrecognized or other category to
 });
 
 test('handleClassificationAction falls back to client.sendMessage when chat is null in VOICE_JOB', async () => {
+  const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   const sentMessages = [];
   const mockClient = {
     sendMessage: async (jid, text) => {
@@ -191,7 +201,8 @@ test('handleClassificationAction falls back to client.sendMessage when chat is n
       classification: 'VOICE_JOB',
       extracted_script: 'Standalone script'
     },
-    customerPhone: '+8801700000000'
+    customerPhone: '+8801700000000',
+    db
   });
 
   assert.equal(res.action, 'VOICE_JOB_DISPATCHED');
@@ -200,7 +211,8 @@ test('handleClassificationAction falls back to client.sendMessage when chat is n
   // Verify client sent "ওকে" to customer JID directly
   assert.ok(sentMessages.some(m => m.jid === '8801700000000@c.us' && m.text === 'ওকে'));
   // Verify VA2 forward
-  assert.ok(sentMessages.some(m => m.jid.includes('8801307760509')));
+  assert.ok(sentMessages.some(m => m.jid.includes('8801783615366')));
+  db.close();
 });
 
 test('handleClassificationAction reports delivered: false when forwarding fails', async () => {
@@ -397,6 +409,7 @@ test('handleClassificationAction directly escalates VIDEO_CUSTOMER to VE3 withou
 
 test('VOICE_JOB dispatch with db records a voice_job_orders row with customer_script_msg_id, va2_forward_msg_id, script_text, and headline', async () => {
   const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   const sentMessages = [];
   const mockClient = {
     sendMessage: async (jid, text) => {
@@ -440,14 +453,19 @@ test('VOICE_JOB dispatch with db records a voice_job_orders row with customer_sc
   db.close();
 });
 
-test('VOICE_JOB dispatch without db succeeds gracefully without throwing', async () => {
+test('VOICE_JOB dispatch without db defaults to VA2_FORWARD_DISABLED safely without throwing', async () => {
+  const sentMessages = [];
   const mockClient = {
     sendMessage: async (jid, text) => {
+      sentMessages.push({ jid, text });
       return { id: { _serialized: 'va2-forward-msg-888' } };
     }
   };
   const mockChat = {
-    sendMessage: async () => ({ id: { _serialized: 'ack-msg-2' } })
+    sendMessage: async (text) => {
+      sentMessages.push({ jid: 'customer', text });
+      return { id: { _serialized: 'ack-msg-2' } };
+    }
   };
 
   const res = await handleClassificationAction({
@@ -463,11 +481,8 @@ test('VOICE_JOB dispatch without db succeeds gracefully without throwing', async
     db: null
   });
 
-  assert.equal(res.action, 'VOICE_JOB_DISPATCHED');
-  assert.equal(res.details.delivered, true);
-  assert.equal(res.details.orderId, null);
-  assert.equal(res.details.va2ForwardMsgId, 'va2-forward-msg-888');
-  assert.ok(res.details.headline);
+  assert.equal(res.action, 'VA2_FORWARD_DISABLED');
+  assert.equal(sentMessages.length, 0);
 });
 
 test('schedulePendingConfirmation persists to db and restores across memory loss', async () => {
@@ -510,6 +525,7 @@ test('schedulePendingConfirmation persists to db and restores across memory loss
 
 test('handleClassificationAction creates order in DB before sending forwardMsg to VA2 with unique order tag', async () => {
   const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   let orderExistedDuringSend = false;
   let sentForwardMsg = null;
 
@@ -581,7 +597,7 @@ test('handleClassificationAction prompts customer for script and skips VA2 when 
   const customerMsg = sentMessages.find(m => m.jid === 'customer');
   assert.ok(customerMsg && customerMsg.text.includes('স্ক্রিপ্টটি'));
   // Ensure VA2 received NOTHING
-  const va2Msg = sentMessages.find(m => m.jid && m.jid.includes('8801307760509'));
+  const va2Msg = sentMessages.find(m => m.jid && m.jid.includes('8801783615366'));
   assert.equal(va2Msg, undefined, 'VA2 must NOT receive any message for service inquiries');
   // Ensure no order was created in DB
   const orders = db.prepare('SELECT * FROM voice_job_orders').all();
@@ -605,6 +621,7 @@ test('handleClassificationAction skips duplicate forwarding when order with same
     }
   };
   const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   const scriptText = 'নরসিংদী ম্যারাথন ২০২৬: হাজারো দৌড়বিদের অংশগ্রহণে মুখরিত সফল আয়োজন সম্পন্ন';
 
   // First forward
@@ -620,7 +637,7 @@ test('handleClassificationAction skips duplicate forwarding when order with same
     db
   });
   assert.equal(res1.action, 'VOICE_JOB_DISPATCHED');
-  assert.equal(sentMessages.filter(m => m.jid.includes('8801307760509')).length, 1);
+  assert.equal(sentMessages.filter(m => m.jid.includes('8801783615366')).length, 1);
 
   // Second forward with SAME script within 30 minutes
   const res2 = await handleClassificationAction({
@@ -636,7 +653,7 @@ test('handleClassificationAction skips duplicate forwarding when order with same
   });
   assert.equal(res2.action, 'IGNORED_DUPLICATE_VOICE_JOB');
   // VA2 message count must STILL be 1 (never sent twice!)
-  assert.equal(sentMessages.filter(m => m.jid.includes('8801307760509')).length, 1);
+  assert.equal(sentMessages.filter(m => m.jid.includes('8801783615366')).length, 1);
 
   // DB must only have 1 order
   const orders = db.prepare('SELECT * FROM voice_job_orders WHERE customer_phone = ?').all('8801700000000');
@@ -654,6 +671,7 @@ test('handleClassificationAction cleans pending_confirmations in DB on VOICE_JOB
     sendMessage: async () => ({ id: { _serialized: 'msg-id' } })
   };
   const db = initDb(':memory:');
+  setBotSetting(db, 'va2_forward_enabled', true);
   const phone = '8801700000000';
   const scriptText = 'বিকেল ৪টায় গুলশানে এক বিশেষ সংবাদ সম্মেলন অনুষ্ঠিত হবে।';
 
@@ -682,6 +700,60 @@ test('handleClassificationAction cleans pending_confirmations in DB on VOICE_JOB
   const pendingInDb = db.prepare('SELECT * FROM pending_confirmations WHERE customer_phone = ?').get(phone);
   assert.equal(pendingInDb, undefined, 'Pending confirmation must be purged from DB');
 
+  db.close();
+});
+
+test('handleClassificationAction blocks "ওকে" and VA2 forwarding by default (va2_forward_enabled = false)', async () => {
+  const db = initDb(':memory:');
+  const sentMessages = [];
+  const mockClient = {
+    sendMessage: async (jid, text) => {
+      sentMessages.push({ jid, text });
+      return { id: { _serialized: 'msg-id' } };
+    }
+  };
+  const mockChat = {
+    id: { _serialized: '8801700000000@c.us' },
+    sendMessage: async (text) => {
+      sentMessages.push({ jid: 'customer', text });
+      return { id: { _serialized: 'msg-id' } };
+    }
+  };
+
+  const res = await handleClassificationAction({
+    client: mockClient,
+    chat: mockChat,
+    classificationResult: {
+      classification: 'VOICE_JOB',
+      extracted_script: 'নতুন স্ক্রিপ্ট টেস্ট'
+    },
+    customerPhone: '8801700000000',
+    customerName: 'Rahim',
+    db
+  });
+
+  assert.equal(res.action, 'VA2_FORWARD_DISABLED');
+  assert.equal(sentMessages.length, 0);
+  const orders = db.prepare('SELECT * FROM voice_job_orders').all();
+  assert.equal(orders.length, 0);
+
+  // Now toggle va2_forward_enabled ON and confirm forwarding resumes
+  setBotSetting(db, 'va2_forward_enabled', true);
+  const resEnabled = await handleClassificationAction({
+    client: mockClient,
+    chat: mockChat,
+    classificationResult: {
+      classification: 'VOICE_JOB',
+      extracted_script: 'নতুন স্ক্রিপ্ট টেস্ট'
+    },
+    customerPhone: '8801700000000',
+    customerName: 'Rahim',
+    db
+  });
+
+  assert.equal(resEnabled.action, 'VOICE_JOB_DISPATCHED');
+  assert.ok(sentMessages.some(m => m.jid === 'customer' && m.text === 'ওকে'));
+  assert.ok(sentMessages.some(m => m.jid.includes('8801783615366')));
   db.close();
 });
 

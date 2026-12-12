@@ -61,7 +61,7 @@ describe('Multistep Workflow Recovery & Offline Downtime Catchup', () => {
     const va2AudioMsg = {
       id: { _serialized: 'va2-offline-audio-msg', id: 'va2-offline-audio-msg' },
       fromMe: false,
-      from: '8801307760509@c.us',
+      from: '8801783615366@c.us',
       to: '8801340517587@c.us',
       hasMedia: true,
       type: 'document',
@@ -81,7 +81,7 @@ describe('Multistep Workflow Recovery & Offline Downtime Catchup', () => {
     };
 
     const mockVa2Chat = {
-      id: { _serialized: '8801307760509@c.us' },
+      id: { _serialized: '8801783615366@c.us' },
       fetchMessages: async () => [va2AudioMsg]
     };
 
@@ -89,7 +89,7 @@ describe('Multistep Workflow Recovery & Offline Downtime Catchup', () => {
     const mockClient = {
       info: { wid: { user: '8801340517587' } },
       getChatById: async (jid) => {
-        if (jid.includes('8801307760509')) return mockVa2Chat;
+        if (jid.includes('8801783615366')) return mockVa2Chat;
         return null;
       },
       sendMessage: async (jid, content, options) => {

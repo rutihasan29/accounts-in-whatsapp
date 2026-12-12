@@ -2165,6 +2165,23 @@
             স্ক্রিপ্ট বাদে অন্য যেকোনো সাধারণ প্রশ্ন, অনুসন্ধান বা আন-আনসার্ড স্ক্রিপ্ট থাকলে VE3 এডিটরকে হোয়াটসঅ্যাপে অ্যালার্ট পাঠায়। বন্ধ রাখলে VE3-কে কোনো অটো অ্যালার্ট পাঠানো হবে না।
           </div>
         </div>
+
+        <!-- 7. va2_forward_enabled -->
+        <div class="toggle-card">
+          <div class="toggle-card-header">
+            <div class="toggle-card-title-group">
+              <span class="toggle-card-title">৭. VA2 স্ক্রিপ্ট ফরোয়ার্ডিং ও "ওকে" রিপ্লাই (VA2 Auto-Forward)</span>
+              <span id="badge-va2_forward_enabled" class="toggle-badge badge-inactive">বন্ধ (INACTIVE)</span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-va2_forward_enabled" data-key="va2_forward_enabled" class="toggle-checkbox" onchange="onToggleChange('va2_forward_enabled', this.checked)">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="toggle-card-desc">
+            কাস্টমার নিউজ স্ক্রিপ্ট পাঠালে "ওকে" রিপ্লাই দিয়ে VA2 ভয়েস আর্টিস্টকে স্ক্রিপ্ট ফরোয়ার্ড করে। ডিফল্টভাবে বন্ধ রাখা হয়েছে; চালু করলে অটো ফরোয়ার্ডিং শুরু হবে।
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2475,7 +2492,8 @@
       welcome_demo_enabled: true,
       auto_audio_billing_enabled: true,
       video_customer_escalation_enabled: true,
-      ve3_escalation_enabled: true
+      ve3_escalation_enabled: true,
+      va2_forward_enabled: false
     }, window.__INITIAL_DATA__?.botSettings || {});
     let isUptimeLogsOpen = false;
     let currentTab = 'due';
@@ -2977,7 +2995,8 @@
       'welcome_demo_enabled',
       'auto_audio_billing_enabled',
       'video_customer_escalation_enabled',
-      've3_escalation_enabled'
+      've3_escalation_enabled',
+      'va2_forward_enabled'
     ];
 
     let toggleToastTimer = null;

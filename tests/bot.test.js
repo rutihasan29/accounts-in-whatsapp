@@ -1289,6 +1289,7 @@ describe('Bot Message Router', () => {
 
     it('records customerScriptMsgId and va2ForwardMsgId in voice_job_orders when incoming customer voice script is processed', async () => {
       const db = initDb(':memory:');
+      setBotSetting(db, 'va2_forward_enabled', true);
       const sentMessages = [];
       const mockClient = {
         info: { wid: { user: '8801340517587' } },
@@ -1360,7 +1361,7 @@ describe('Bot Message Router', () => {
       const operatorMsg = {
         id: { _serialized: 'operator-manual-fwd-msg-888', id: 'operator-manual-fwd-msg-888' },
         fromMe: true,
-        to: '8801307760509@c.us',
+        to: '8801783615366@c.us',
         body: 'স্পেশাল কাচ্চি বিরিয়ানি অফার মাত্র ৩৫০ টাকা'
       };
 
@@ -1381,6 +1382,7 @@ describe('Bot Message Router', () => {
 
     it('preserves original customerScriptMsgId when order is confirmed affirmatively after SCRIPT_PENDING_CONFIRMATION', async () => {
       const db = initDb(':memory:');
+      setBotSetting(db, 'va2_forward_enabled', true);
       const { schedulePendingConfirmation, clearAllPendingConfirmations } = require('../src/dispatch');
       clearAllPendingConfirmations();
       const sentMessages = [];
@@ -1502,7 +1504,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-303', id: 'va2-audio-reply-303' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -1573,7 +1575,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-english-file', id: 'va2-audio-reply-english-file' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801999999999@c.us',
         type: 'document',
         filename: 'recording_123.wav',
@@ -1606,7 +1608,7 @@ describe('Bot Message Router', () => {
 
       // VA2 was asked to edit manually
       assert.strictEqual(sentMessages.length, 1);
-      assert.strictEqual(sentMessages[0].jid, '8801307760509@c.us');
+      assert.strictEqual(sentMessages[0].jid, '8801783615366@c.us');
       assert.ok(sentMessages[0].content.includes('এডিট করে'));
 
       db.close();
@@ -1634,7 +1636,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-direct-audio-msg-1', id: 'va2-direct-audio-msg-1' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801999999999@c.us',
         body: '',
         filename: 'হরিপুর ইউনিয়ন চেয়ারম্যান (55s).mp3',
@@ -1713,7 +1715,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-707', id: 'va2-audio-reply-707' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -1761,7 +1763,7 @@ describe('Bot Message Router', () => {
       assert.strictEqual(sentMessages[0].content.filename, 'স্পেশাল কাচ্চি অফার (1m 23s).wav');
 
       // Delivery 2: To VA2 quoting va2-fwd-msg-606
-      assert.strictEqual(sentMessages[1].jid, '8801307760509@c.us');
+      assert.strictEqual(sentMessages[1].jid, '8801783615366@c.us');
       assert.strictEqual(sentMessages[1].options.quotedMessageId, 'va2-fwd-msg-606');
       assert.strictEqual(sentMessages[1].options.sendMediaAsDocument, true);
       assert.strictEqual(sentMessages[1].content.filename, 'স্পেশাল কাচ্চি অফার (1m 23s).wav');
@@ -1803,7 +1805,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-unmatched', id: 'va2-audio-reply-unmatched' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'audio',
@@ -1853,7 +1855,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-unquoted-audio', id: 'va2-unquoted-audio' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -1876,7 +1878,7 @@ describe('Bot Message Router', () => {
     it('VA2 audio reply from multi-device LID matching cached staff_lids is recognized and delivered', async () => {
       const { cacheStaffLid } = require('../src/db');
       const db = initDb(':memory:');
-      cacheStaffLid(db, 'VA2', '8801307760509', '123456789012345@lid');
+      cacheStaffLid(db, 'VA2', '8801783615366', '123456789012345@lid');
 
       const order = createVoiceJobOrder(db, {
         customerPhone: '8801700112233',
@@ -1955,7 +1957,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-ptt-msg-id', id: 'va2-ptt-msg-id' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'ptt',
@@ -1999,7 +2001,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-1', id: 'va2-audio-reply-1' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2034,7 +2036,7 @@ describe('Bot Message Router', () => {
     it('VA2 audio reply matches order by quoted Order ID when va2_forward_msg_id was null in DB', async () => {
       const db = initDb(':memory:');
       const order = createVoiceJobOrder(db, {
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'cust-script-2',
         va2ForwardMsgId: null, // null in database!
@@ -2054,7 +2056,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-preenan', id: 'va2-audio-reply-preenan' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2085,7 +2087,7 @@ describe('Bot Message Router', () => {
 
       assert.strictEqual(res.action, 'DELIVERED_VA2_AUDIO_DIRECT');
       assert.strictEqual(sentMessages.length, 1);
-      assert.strictEqual(sentMessages[0].jid, '8801534323811@c.us');
+      assert.strictEqual(sentMessages[0].jid, '8801605154774@c.us');
 
       // Verify that the null va2_forward_msg_id in order was updated!
       const updatedOrder = getVoiceJobOrder(db, order.order_id);
@@ -2097,7 +2099,7 @@ describe('Bot Message Router', () => {
     it('outgoing forward message with [নতুন ভয়েস অর্ডার] links msgId to order', async () => {
       const db = initDb(':memory:');
       const order = createVoiceJobOrder(db, {
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'cust-script-3',
         va2ForwardMsgId: null,
@@ -2106,10 +2108,10 @@ describe('Bot Message Router', () => {
       });
 
       const forwardMsg = {
-        id: { _serialized: 'true_8801307760509@c.us_FORW12345', id: 'FORW12345' },
+        id: { _serialized: 'true_8801783615366@c.us_FORW12345', id: 'FORW12345' },
         fromMe: true,
         from: '8801340517587@c.us',
-        to: '8801307760509@c.us',
+        to: '8801783615366@c.us',
         body: '[নতুন ভয়েস অর্ডার]\n\nস্ক্রিপ্ট:\nহরিপুর ইউনিয়ন নির্বাচন সংক্রান্ত স্ক্রিপ্ট'
       };
 
@@ -2121,14 +2123,14 @@ describe('Bot Message Router', () => {
 
       assert.strictEqual(res.action, 'LINKED_MANUAL_VA2_FORWARD');
       const updatedOrder = getVoiceJobOrder(db, order.order_id);
-      assert.strictEqual(updatedOrder.va2_forward_msg_id, 'true_8801307760509@c.us_FORW12345');
+      assert.strictEqual(updatedOrder.va2_forward_msg_id, 'true_8801783615366@c.us_FORW12345');
       db.close();
     });
 
     it('VA2 audio reply retries media download if first attempt fails with error r and succeeds on retry', async () => {
       const db = initDb(':memory:');
       const order = createVoiceJobOrder(db, {
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'cust-script-retry',
         va2ForwardMsgId: 'script-forward-retry',
@@ -2149,7 +2151,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-retry-msg', id: 'va2-audio-retry-msg' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2184,14 +2186,14 @@ describe('Bot Message Router', () => {
       assert.strictEqual(downloadAttempts, 2);
       assert.strictEqual(res.action, 'DELIVERED_VA2_AUDIO_DIRECT');
       assert.strictEqual(sentMessages.length, 1);
-      assert.strictEqual(sentMessages[0].jid, '8801534323811@c.us');
+      assert.strictEqual(sentMessages[0].jid, '8801605154774@c.us');
       db.close();
     });
 
     it('VA2 audio reply returns VA2_AUDIO_DOWNLOAD_FAILED without running AirCheck or notifying VA2 if media download fails completely', async () => {
       const db = initDb(':memory:');
       const order = createVoiceJobOrder(db, {
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'cust-script-fail',
         va2ForwardMsgId: 'script-forward-fail',
@@ -2217,7 +2219,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-fail-msg', id: 'va2-audio-fail-msg' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2285,7 +2287,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { id: 'va2-stanza-bengali-789' }, // missing _serialized to test normalization
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2339,7 +2341,7 @@ describe('Bot Message Router', () => {
       const offlineVa2AudioMsg = {
         id: { _serialized: 'offline-va2-msg-999', id: 'offline-va2-msg-999' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2408,7 +2410,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-title', id: 'va2-audio-reply-title' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2472,7 +2474,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-fail-99', id: 'va2-audio-reply-fail-99' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2504,7 +2506,7 @@ describe('Bot Message Router', () => {
 
       assert.strictEqual(res.action, 'AIRCHECK_FAILED_NOTIFIED_VA2');
       assert.strictEqual(sentMessages.length, 1);
-      assert.strictEqual(sentMessages[0].jid, '8801307760509@c.us');
+      assert.strictEqual(sentMessages[0].jid, '8801783615366@c.us');
       assert.strictEqual(sentMessages[0].content, 'এটা এডিট করে, স্ক্রিপ্টে রিপ্লাই দিয়ে পাঠান');
       assert.strictEqual(sentMessages[0].options.quotedMessageId, 'quoted-script-stanza-123');
       db.close();
@@ -2515,7 +2517,7 @@ describe('Bot Message Router', () => {
       // Create Order 1 (Preenan)
       const order1 = createVoiceJobOrder(db, {
         orderId: 'VJO-1111111111-1001',
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'preenan-script-msg',
         va2ForwardMsgId: 'va2-preenan-fwd',
@@ -2546,7 +2548,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-riton', id: 'va2-audio-reply-riton' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2583,7 +2585,7 @@ describe('Bot Message Router', () => {
       // Create 2 pending orders
       createVoiceJobOrder(db, {
         orderId: 'VJO-1111111111-1001',
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'preenan-msg',
         va2ForwardMsgId: 'preenan-fwd',
@@ -2613,7 +2615,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-ambiguous', id: 'va2-audio-reply-ambiguous' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
@@ -2648,7 +2650,7 @@ describe('Bot Message Router', () => {
       const db = initDb(':memory:');
       const order1 = createVoiceJobOrder(db, {
         orderId: 'VJO-1111111111-1001',
-        customerPhone: '8801534323811',
+        customerPhone: '8801605154774',
         customerName: 'Preenan',
         customerScriptMsgId: 'cust-script-1',
         va2ForwardMsgId: null,
@@ -2658,10 +2660,10 @@ describe('Bot Message Router', () => {
 
       // Outgoing message with non-matching script and non-matching order ID
       const forwardMsg = {
-        id: { _serialized: 'true_8801307760509@c.us_FORW99999', id: 'FORW99999' },
+        id: { _serialized: 'true_8801783615366@c.us_FORW99999', id: 'FORW99999' },
         fromMe: true,
         from: '8801340517587@c.us',
-        to: '8801307760509@c.us',
+        to: '8801783615366@c.us',
         body: '[নতুন ভয়েস অর্ডার #VJO-9999999999-9999]\n\nস্ক্রিপ্ট:\nসম্পূর্ণ ভিন্ন একটি স্ক্রিপ্ট'
       };
 
@@ -2703,7 +2705,7 @@ describe('Bot Message Router', () => {
       const va2Msg = {
         id: { _serialized: 'va2-audio-reply-no-orderid', id: 'va2-audio-reply-no-orderid' },
         fromMe: false,
-        from: '8801307760509@c.us',
+        from: '8801783615366@c.us',
         to: '8801340517587@c.us',
         hasMedia: true,
         type: 'document',
