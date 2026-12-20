@@ -1397,7 +1397,7 @@ async function handleMessageCreate({
     }
 
     // 7. Demo Command (test welcome sequence)
-    if (/^(?:!|\/)?(demo|ডেমো)$/i.test(String(msg.body || '').trim())) {
+    if (/^(?:!|\/)?(demo|demosample|ডেমো)$/i.test(String(msg.body || '').trim())) {
       console.log('[TEST_DEMO] Received demo command in self-chat. Sending welcome demo sequence...');
       const targetChat = msg.id?.remote || msg.to || msg.from;
       const welcomeResult = await sendWelcomeDemo({
@@ -1839,15 +1839,19 @@ async function handleMessageCreate({
       const isPreenan = isPhoneMatch(cleanSender, cleanPreenan) || (phone && isPhoneMatch(phone, cleanPreenan));
       const msgText = String(msg.body || '').trim();
 
-      // TEST HOOK: If Preenan sends 'demo' (or '!demo', '/demo', 'ডেমো'), immediately trigger welcome demo sequence
-      if (isPreenan && /^(?:!|\/)?(demo|ডেমো)$/i.test(msgText)) {
-        console.log(`[TEST_DEMO] Received demo command from Preenan (+${phone || cleanSender}). Sending welcome demo sequence...`);
-        const targetChat = msg.from || msg.id?.remote || `${cleanPreenan}@c.us`;
+      const isPublicDemoSample = /^(?:!|\/)?demosample$/i.test(msgText);
+      const isPreenanDemo = isPreenan && /^(?:!|\/)?(demo|ডেমো)$/i.test(msgText);
+
+      // TEST HOOK: If anyone sends 'demosample' (or Preenan sends 'demo'/'!demo'/'/demo'/'ডেমো'), immediately trigger welcome demo sequence
+      if (isPublicDemoSample || isPreenanDemo) {
+        const senderLabel = isPreenan ? 'Preenan' : 'user';
+        console.log(`[TEST_DEMO] Received "${msgText}" command from ${senderLabel} (+${phone || cleanSender}). Sending welcome demo sequence...`);
+        const targetChat = msg.from || msg.id?.remote || (phone ? `${phone}@c.us` : `${cleanPreenan}@c.us`);
         const welcomeResult = await sendWelcomeDemo({
           client,
           targetChat,
           db,
-          phone: phone || cleanPreenan,
+          phone: phone || cleanSender || cleanPreenan,
           delayMs: isTest ? 0 : 1500,
           force: true
         });

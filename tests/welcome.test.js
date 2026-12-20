@@ -316,6 +316,75 @@ describe('Welcome Demo Module', () => {
     db.close();
   });
 
+  it('triggers welcome sequence when anyone sends "demosample" (testing purpose)', async () => {
+    const db = initDb(':memory:');
+    const sent = [];
+    const client = {
+      info: { wid: { _serialized: '8801999999999@c.us' } },
+      sendMessage: async (chat, content, options) => {
+        sent.push({ chat, content, options });
+        return { id: { _serialized: `msg_${sent.length}` } };
+      },
+      getContactById: async () => ({ isMyContact: true, name: 'Saved Tester' })
+    };
+
+    // 1. Non-Preenan saved contact sends 'demosample'
+    const testerMsg1 = {
+      fromMe: false,
+      from: '8801700000088@c.us',
+      to: '8801999999999@c.us',
+      id: { remote: '8801700000088@c.us', id: 'tester_msg_1' },
+      body: 'demosample'
+    };
+
+    const res1 = await handleMessageCreate({ msg: testerMsg1, client, db });
+    assert.strictEqual(res1.action, 'TEST_WELCOME_DEMO_SENT');
+    assert.strictEqual(res1.details.recipient, '8801700000088');
+    assert.strictEqual(sent.length, 8);
+    assert.strictEqual(sent[0].content, 'ডেমোগুলো শুনে দেখুন');
+
+    // 2. Sending 'DemoSample' a second time still sends all 8 messages (force bypasses welcome_sent)
+    const testerMsg2 = {
+      fromMe: false,
+      from: '8801700000088@c.us',
+      to: '8801999999999@c.us',
+      id: { remote: '8801700000088@c.us', id: 'tester_msg_2' },
+      body: 'DemoSample'
+    };
+
+    const res2 = await handleMessageCreate({ msg: testerMsg2, client, db });
+    assert.strictEqual(res2.action, 'TEST_WELCOME_DEMO_SENT');
+    assert.strictEqual(sent.length, 16);
+
+    // 3. Self-chat sends 'demosample'
+    const selfMsg = {
+      fromMe: false,
+      from: '8801999999999@c.us',
+      to: '8801999999999@c.us',
+      id: { remote: '8801999999999@c.us', id: 'self_demosample_1' },
+      body: 'demosample'
+    };
+
+    const res3 = await handleMessageCreate({ msg: selfMsg, client, db });
+    assert.strictEqual(res3.action, 'TEST_WELCOME_DEMO_SENT');
+    assert.strictEqual(sent.length, 24);
+
+    // 4. Group chat sends 'demosample' -> ignored
+    const groupMsg = {
+      fromMe: false,
+      from: '120363000000000001@g.us',
+      to: '8801999999999@c.us',
+      id: { remote: '120363000000000001@g.us', id: 'group_demosample_1' },
+      body: 'demosample'
+    };
+
+    const res4 = await handleMessageCreate({ msg: groupMsg, client, db });
+    assert.strictEqual(res4.action, 'IGNORED_GROUP');
+    assert.strictEqual(sent.length, 24);
+
+    db.close();
+  });
+
   it('sendWelcomeDemo blocks concurrent executions for the same chat to prevent interleaving', async () => {
     let delayResolve;
     const slowClient = {
