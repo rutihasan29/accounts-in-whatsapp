@@ -27,8 +27,8 @@ const DEFAULT_WELCOME_MESSAGES = [
   },
   {
     type: 'link',
-    url: 'https://www.youtube.com/watch?v=7w0kthHSFUM',
-    text: 'https://www.youtube.com/watch?v=7w0kthHSFUM'
+    url: 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818',
+    text: 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818'
   },
   {
     type: 'text',
@@ -106,6 +106,218 @@ function computeWelcomeDelayRange(type, delayMs = 1500, isInitial = false) {
     return [Math.max(delayMs + 1000, 2500), Math.max(delayMs + 3000, 4500)];
   }
   return [Math.max(delayMs, 1500), Math.max(delayMs + 1700, 3200)];
+}
+
+function decodeHtmlEntities(str) {
+  if (!str || typeof str !== 'string') return '';
+  const named = {
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
+    '&#039;': "'",
+    '&apos;': "'",
+    '&nbsp;': ' ',
+    '&middot;': '·'
+  };
+  return str
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+    })
+    .replace(/&#([0-9]+);/g, (_, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+    })
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|middot);/g, (m) => named[m] || m);
+}
+
+function extractMetaContent(html, propertyName) {
+  if (!html || !propertyName) return '';
+  const escaped = propertyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const propFirst = new RegExp(
+    `<meta[^>]+property=["']${escaped}["'][^>]+content=["']([^"']*)["']`,
+    'i'
+  );
+  const contentFirst = new RegExp(
+    `<meta[^>]+content=["']([^"']*)["'][^>]+property=["']${escaped}["']`,
+    'i'
+  );
+  const match = propFirst.exec(html) || contentFirst.exec(html);
+  return match && match[1] ? decodeHtmlEntities(match[1]).trim() : '';
+}
+
+async function fetchOpenGraphPreview(url, { fetchFn = globalThis.fetch, timeoutMs = 6000 } = {}) {
+  if (!url || typeof fetchFn !== 'function') return null;
+
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  const userAgents = ['facebookexternalhit/1.1', 'WhatsApp/2.23.20.0'];
+
+  const fetchWithTimeout = async (targetUrl, options = {}) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetchFn(targetUrl, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let title = '';
+    let description = '';
+    let imageUrl = '';
+
+    for (const ua of userAgents) {
+      try {
+        const res = await fetchWithTimeout(url, {
+          headers: {
+            'User-Agent': ua,
+            'Accept-Language': 'en-US,en;q=0.9'
+          },
+          redirect: 'follow'
+        });
+        if (!res || !res.ok) continue;
+        const html = await res.text();
+        const foundTitle = extractMetaContent(html, 'og:title');
+        const foundDesc = extractMetaContent(html, 'og:description');
+        const foundImg = extractMetaContent(html, 'og:image');
+        if (foundTitle && !title) title = foundTitle;
+        if (foundDesc && !description) description = foundDesc;
+        if (foundImg && !imageUrl) imageUrl = foundImg;
+        if (title || imageUrl) break;
+      } catch {}
+    }
+
+    if (!title && !description && !imageUrl) return null;
+
+    let imageBuffer = null;
+    let imageMimeType = null;
+    if (imageUrl) {
+      try {
+        const imgRes = await fetchWithTimeout(imageUrl, {
+          headers: { 'User-Agent': 'facebookexternalhit/1.1' },
+          redirect: 'follow'
+        });
+        if (imgRes && imgRes.ok) {
+          const contentType = imgRes.headers?.get?.('content-type') || 'image/jpeg';
+          const arrBuf = await imgRes.arrayBuffer();
+          if (arrBuf && arrBuf.byteLength > 0 && arrBuf.byteLength <= MAX_IMAGE_BYTES) {
+            imageBuffer = Buffer.from(arrBuf);
+            imageMimeType = contentType.split(';')[0].trim() || 'image/jpeg';
+          }
+        }
+      } catch {}
+    }
+
+    return {
+      matchedText: url,
+      title,
+      description,
+      imageBuffer,
+      imageMimeType
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveLinkPreviewExtra(client, url, { fetchFn = globalThis.fetch } = {}) {
+  if (!client?.pupPage || typeof client.pupPage.evaluate !== 'function' || !url) {
+    return null;
+  }
+
+  try {
+    // First probe WhatsApp Web's native link preview up to 2 attempts
+    let nativeHasPreview = false;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const nativeRes = await client.pupPage.evaluate(async (targetUrl) => {
+          try {
+            const linkify = window.require ? window.require('WALinkify') : null;
+            const previewAction = window.require ? window.require('WAWebLinkPreviewChatAction') : null;
+            const link = linkify?.findLink ? linkify.findLink(targetUrl) : null;
+            if (!link || !previewAction?.getLinkPreview) return null;
+            const preview = await previewAction.getLinkPreview(link);
+            const data = preview?.data;
+            if (!data) return null;
+            return {
+              hasPreview: Boolean(data.title || data.thumbnail || data.hqThumbnail)
+            };
+          } catch {
+            return null;
+          }
+        }, url);
+        if (nativeRes?.hasPreview) {
+          nativeHasPreview = true;
+          break;
+        }
+      } catch {}
+      if (attempt === 0) {
+        await sleep(800);
+      }
+    }
+
+    if (nativeHasPreview) {
+      return null;
+    }
+
+    const og = await fetchOpenGraphPreview(url, { fetchFn });
+    if (!og) return null;
+
+    let thumbnail = null;
+    if (og.imageBuffer && og.imageBuffer.length > 0) {
+      const rawBase64 = og.imageBuffer.toString('base64');
+      const mimeType = og.imageMimeType || 'image/jpeg';
+      try {
+        const resizedBase64 = await client.pupPage.evaluate(async (b64, mime) => {
+          try {
+            const img = new Image();
+            await new Promise((resolve, reject) => {
+              img.onload = resolve;
+              img.onerror = reject;
+              img.src = `data:${mime};base64,${b64}`;
+            });
+            const maxW = 240;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const width = Math.max(1, Math.round(img.width * scale));
+            const height = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return null;
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+            return dataUrl.replace(/^data:image\/jpeg;base64,/, '');
+          } catch {
+            return null;
+          }
+        }, rawBase64, mimeType);
+
+        if (resizedBase64 && typeof resizedBase64 === 'string') {
+          thumbnail = resizedBase64;
+        } else if (og.imageBuffer.length <= 100 * 1024) {
+          thumbnail = rawBase64;
+        }
+      } catch {
+        if (og.imageBuffer.length <= 100 * 1024) {
+          thumbnail = rawBase64;
+        }
+      }
+    }
+
+    return {
+      matchedText: og.matchedText || url,
+      title: og.title || '',
+      description: og.description || '',
+      ...(thumbnail ? { thumbnail } : {}),
+      preview: true,
+      subtype: 'url'
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function sendWithTimeout(promise, timeoutMs = 25000) {
@@ -267,10 +479,15 @@ async function sendWelcomeDemo({
           sentResults.push({ type: 'image', res: sentImgRes });
         } else if (item.type === 'link') {
           const contentToSend = item.text || item.url;
-          const res = await sendWithTimeout(client.sendMessage(targetChat, contentToSend, {
+          const sendOptions = {
             linkPreview: true,
             waitUntilMsgSent: true
-          }));
+          };
+          const extraPreview = await resolveLinkPreviewExtra(client, item.url || contentToSend);
+          if (extraPreview) {
+            sendOptions.extra = extraPreview;
+          }
+          const res = await sendWithTimeout(client.sendMessage(targetChat, contentToSend, sendOptions));
           if (res?.id?._serialized) sentWelcomeDemoMsgIds.add(res.id._serialized);
           if (res?.id?.id) sentWelcomeDemoMsgIds.add(res.id.id);
           sentResults.push({ type: 'link', res });
@@ -317,5 +534,8 @@ module.exports = {
   resolveAssetPath,
   sleep,
   getRandomDelayMs,
-  computeWelcomeDelayRange
+  computeWelcomeDelayRange,
+  decodeHtmlEntities,
+  fetchOpenGraphPreview,
+  resolveLinkPreviewExtra
 };

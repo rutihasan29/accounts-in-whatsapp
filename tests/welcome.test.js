@@ -3,7 +3,14 @@ const assert = require('node:assert');
 const path = require('path');
 const { initDb } = require('../src/db');
 const { handleMessageCreate } = require('../src/bot');
-const { DEFAULT_WELCOME_MESSAGES, getWelcomeMessages, sendWelcomeDemo } = require('../src/welcome');
+const {
+  DEFAULT_WELCOME_MESSAGES,
+  getWelcomeMessages,
+  sendWelcomeDemo,
+  decodeHtmlEntities,
+  fetchOpenGraphPreview,
+  resolveLinkPreviewExtra
+} = require('../src/welcome');
 
 describe('Welcome Demo Module', () => {
   it('DEFAULT_WELCOME_MESSAGES and welcome_messages.json define exact 8-part sequence with jinnat.mp3 then voice1.mp3', () => {
@@ -15,7 +22,8 @@ describe('Welcome Demo Module', () => {
       assert.strictEqual(seq[2].type, 'audio');
       assert.strictEqual(seq[2].filename, 'voice1.mp3');
       assert.strictEqual(seq[3].type, 'link');
-      assert.strictEqual(seq[3].url, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
+      assert.strictEqual(seq[3].url, 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818');
+      assert.strictEqual(seq[3].text, 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818');
       assert.strictEqual(seq[4].type, 'text');
       assert.strictEqual(seq[5].type, 'text');
       assert.strictEqual(seq[6].type, 'text');
@@ -66,8 +74,8 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(sent[2].options?.waitUntilMsgSent, true);
     assert.ok(sent[2].content?.filename?.includes('voice1') || sent[2].content?.mimetype?.includes('audio'));
 
-    // 4. Link with YouTube URL and linkPreview: true right after voices with waitUntilMsgSent: true
-    assert.strictEqual(sent[3].content, 'https://www.youtube.com/watch?v=7w0kthHSFUM');
+    // 4. Link with Facebook video URL and linkPreview: true right after voices with waitUntilMsgSent: true
+    assert.strictEqual(sent[3].content, 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818');
     assert.strictEqual(sent[3].options?.linkPreview, true);
     assert.strictEqual(sent[3].options?.waitUntilMsgSent, true);
 
@@ -454,5 +462,176 @@ describe('Welcome Demo Module', () => {
     });
 
     assert.deepStrictEqual(recordedDelaysHigh, [1800, 3200, 4500]);
+  });
+
+  it('decodeHtmlEntities decodes hex Bengali entities, decimal entities, and named entities', () => {
+    assert.strictEqual(decodeHtmlEntities('&#x9a6;&#x9c8;&#x9a8;&#x9bf;&#x995;'), 'দৈনিক');
+    assert.strictEqual(decodeHtmlEntities('News &#38; Media &#039;Live&#039;'), "News & Media 'Live'");
+    assert.strictEqual(decodeHtmlEntities('5.7K views &#xb7; 69 reactions &middot; A &amp; B'), '5.7K views · 69 reactions · A & B');
+    assert.strictEqual(decodeHtmlEntities(''), '');
+    assert.strictEqual(decodeHtmlEntities(null), '');
+  });
+
+  it('fetchOpenGraphPreview extracts Facebook-style OG metadata and JPEG bytes', async () => {
+    const fbUrl = 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818';
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const requestedUrls = [];
+
+    const mockFetch = async (url) => {
+      requestedUrls.push(url);
+      if (url === fbUrl) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => [
+            '<html><head>',
+            '<meta property="og:title" content="5.7K views &#xb7; &#x9a6;&#x9c8;&#x9a8;&#x9bf;&#x995; &#x9b8;&#x982;&#x9ac;&#x9be;&#x9a6;" />',
+            '<meta content="Sample video description &amp; details" property="og:description" />',
+            '<meta property="og:image" content="https://scontent.example.com/thumb.jpg?a=1&amp;b=2" />',
+            '</head></html>'
+          ].join('')
+        };
+      }
+      if (url === 'https://scontent.example.com/thumb.jpg?a=1&b=2') {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'image/jpeg; charset=utf-8' : null) },
+          arrayBuffer: async () => fakeJpeg.buffer.slice(fakeJpeg.byteOffset, fakeJpeg.byteOffset + fakeJpeg.byteLength)
+        };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const og = await fetchOpenGraphPreview(fbUrl, { fetchFn: mockFetch });
+    assert.ok(og);
+    assert.strictEqual(og.matchedText, fbUrl);
+    assert.strictEqual(og.title, '5.7K views · দৈনিক সংবাদ');
+    assert.strictEqual(og.description, 'Sample video description & details');
+    assert.strictEqual(og.imageMimeType, 'image/jpeg');
+    assert.deepStrictEqual(og.imageBuffer, fakeJpeg);
+    assert.deepStrictEqual(requestedUrls, [fbUrl, 'https://scontent.example.com/thumb.jpg?a=1&b=2']);
+  });
+
+  it('resolveLinkPreviewExtra returns null when native preview succeeds and falls back to OG when empty', async () => {
+    const fbUrl = 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818';
+
+    // Case 1: Native WhatsApp Web preview succeeds -> returns null so native HQ preview is used
+    let fetchCalled = false;
+    const nativeClient = {
+      pupPage: {
+        evaluate: async () => ({ hasPreview: true })
+      }
+    };
+    const nativeRes = await resolveLinkPreviewExtra(nativeClient, fbUrl, {
+      fetchFn: async () => {
+        fetchCalled = true;
+        throw new Error('Should not fetch when native preview exists');
+      }
+    });
+    assert.strictEqual(nativeRes, null);
+    assert.strictEqual(fetchCalled, false);
+
+    // Case 2: Native preview returns null -> falls back to OG + resized thumbnail
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    let evalCount = 0;
+    const fallbackClient = {
+      pupPage: {
+        evaluate: async () => {
+          evalCount++;
+          // First 2 calls are native preview probes; 3rd call is canvas thumbnail resize
+          if (evalCount <= 2) return null;
+          return 'RESIZED_JPEG_BASE64';
+        }
+      }
+    };
+    const mockFetch = async (url) => {
+      if (url === fbUrl) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => '<meta property="og:title" content="FB Reel Title" /><meta property="og:description" content="FB Desc" /><meta property="og:image" content="https://img.example.com/p.jpg" />'
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'image/jpeg' },
+        arrayBuffer: async () => fakeJpeg.buffer.slice(fakeJpeg.byteOffset, fakeJpeg.byteOffset + fakeJpeg.byteLength)
+      };
+    };
+
+    const extra = await resolveLinkPreviewExtra(fallbackClient, fbUrl, { fetchFn: mockFetch });
+    assert.deepStrictEqual(extra, {
+      matchedText: fbUrl,
+      title: 'FB Reel Title',
+      description: 'FB Desc',
+      thumbnail: 'RESIZED_JPEG_BASE64',
+      preview: true,
+      subtype: 'url'
+    });
+  });
+
+  it('sendWelcomeDemo attaches options.extra alongside linkPreview: true when native preview is unavailable', async () => {
+    const fbUrl = 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818';
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    const originalFetch = globalThis.fetch;
+    const sent = [];
+    let evalCount = 0;
+
+    globalThis.fetch = async (url) => {
+      if (url === fbUrl) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => '<meta property="og:title" content="Welcome FB Video" /><meta property="og:description" content="Demo clip" /><meta property="og:image" content="https://img.example.com/fb.jpg" />'
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'image/jpeg' },
+        arrayBuffer: async () => fakeJpeg.buffer.slice(fakeJpeg.byteOffset, fakeJpeg.byteOffset + fakeJpeg.byteLength)
+      };
+    };
+
+    try {
+      const mockClient = {
+        pupPage: {
+          evaluate: async () => {
+            evalCount++;
+            if (evalCount <= 2) return null;
+            return 'COMPACT_THUMB_B64';
+          }
+        },
+        sendMessage: async (chat, content, options) => {
+          sent.push({ chat, content, options });
+          return { id: { _serialized: `msg_fb_${sent.length}` } };
+        }
+      };
+
+      const res = await sendWelcomeDemo({
+        client: mockClient,
+        targetChat: '8801777777771@c.us',
+        messages: [{ type: 'link', url: fbUrl, text: fbUrl }],
+        delayMs: 0
+      });
+
+      assert.strictEqual(res.success, true);
+      assert.strictEqual(sent.length, 1);
+      assert.strictEqual(sent[0].content, fbUrl);
+      assert.strictEqual(sent[0].options.linkPreview, true);
+      assert.strictEqual(sent[0].options.waitUntilMsgSent, true);
+      assert.deepStrictEqual(sent[0].options.extra, {
+        matchedText: fbUrl,
+        title: 'Welcome FB Video',
+        description: 'Demo clip',
+        thumbnail: 'COMPACT_THUMB_B64',
+        preview: true,
+        subtype: 'url'
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
