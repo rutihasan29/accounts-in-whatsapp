@@ -27,8 +27,8 @@ const DEFAULT_WELCOME_MESSAGES = [
   },
   {
     type: 'link',
-    url: 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818',
-    text: 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818'
+    url: 'https://www.facebook.com/reel/1353474032864343/',
+    text: 'https://www.facebook.com/reel/1353474032864343/'
   },
   {
     type: 'text',
@@ -167,6 +167,7 @@ async function fetchOpenGraphPreview(url, { fetchFn = globalThis.fetch, timeoutM
     let title = '';
     let description = '';
     let imageUrl = '';
+    let canonicalUrl = '';
 
     for (const ua of userAgents) {
       try {
@@ -182,11 +183,27 @@ async function fetchOpenGraphPreview(url, { fetchFn = globalThis.fetch, timeoutM
         const foundTitle = extractMetaContent(html, 'og:title');
         const foundDesc = extractMetaContent(html, 'og:description');
         const foundImg = extractMetaContent(html, 'og:image');
+        const foundUrl = extractMetaContent(html, 'og:url');
         if (foundTitle && !title) title = foundTitle;
         if (foundDesc && !description) description = foundDesc;
         if (foundImg && !imageUrl) imageUrl = foundImg;
+        if (foundUrl && !canonicalUrl) canonicalUrl = foundUrl;
         if (title || imageUrl) break;
       } catch {}
+    }
+
+    // Normalize and cleanly trim title & description
+    if (title) {
+      const cleanedTitle = title.replace(/\u200b/g, '');
+      const firstLine = cleanedTitle
+        .split(/\r?\n/)
+        .map((line) => line.replace(/\s+/g, ' ').trim())
+        .find(Boolean) || '';
+      title = firstLine.length > 160 ? firstLine.slice(0, 160).trim() : firstLine;
+    }
+    if (description) {
+      const cleanedDesc = description.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim();
+      description = cleanedDesc.length > 220 ? cleanedDesc.slice(0, 220).trim() : cleanedDesc;
     }
 
     if (!title && !description && !imageUrl) return null;
@@ -212,6 +229,7 @@ async function fetchOpenGraphPreview(url, { fetchFn = globalThis.fetch, timeoutM
 
     return {
       matchedText: url,
+      canonicalUrl: canonicalUrl || url,
       title,
       description,
       imageBuffer,
@@ -229,7 +247,7 @@ async function resolveLinkPreviewExtra(client, url, { fetchFn = globalThis.fetch
 
   try {
     // First probe WhatsApp Web's native link preview up to 2 attempts
-    let nativeHasPreview = false;
+    let nativeHasFullPreview = false;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const nativeRes = await client.pupPage.evaluate(async (targetUrl) => {
@@ -241,15 +259,22 @@ async function resolveLinkPreviewExtra(client, url, { fetchFn = globalThis.fetch
             const preview = await previewAction.getLinkPreview(link);
             const data = preview?.data;
             if (!data) return null;
-            return {
-              hasPreview: Boolean(data.title || data.thumbnail || data.hqThumbnail)
-            };
+            const rawTitle = typeof data.title === 'string' ? data.title.trim() : '';
+            const isStubTitle = !rawTitle ||
+              /^(https?:\/\/)?(www\.)?(facebook|fb)\.com\/?$/i.test(rawTitle) ||
+              /^facebook$/i.test(rawTitle);
+            const hasFullPreview = Boolean(
+              !isStubTitle &&
+              data.thumbnail &&
+              (data.thumbnailDirectPath || data.hqThumbnail || data.thumbnailHQ)
+            );
+            return { hasFullPreview };
           } catch {
             return null;
           }
         }, url);
-        if (nativeRes?.hasPreview) {
-          nativeHasPreview = true;
+        if (nativeRes?.hasFullPreview) {
+          nativeHasFullPreview = true;
           break;
         }
       } catch {}
@@ -258,19 +283,19 @@ async function resolveLinkPreviewExtra(client, url, { fetchFn = globalThis.fetch
       }
     }
 
-    if (nativeHasPreview) {
+    if (nativeHasFullPreview) {
       return null;
     }
 
     const og = await fetchOpenGraphPreview(url, { fetchFn });
     if (!og) return null;
 
-    let thumbnail = null;
+    let thumbResult = {};
     if (og.imageBuffer && og.imageBuffer.length > 0) {
       const rawBase64 = og.imageBuffer.toString('base64');
       const mimeType = og.imageMimeType || 'image/jpeg';
       try {
-        const resizedBase64 = await client.pupPage.evaluate(async (b64, mime) => {
+        const evaluated = await client.pupPage.evaluate(async (b64, mime) => {
           try {
             const img = new Image();
             await new Promise((resolve, reject) => {
@@ -278,40 +303,104 @@ async function resolveLinkPreviewExtra(client, url, { fetchFn = globalThis.fetch
               img.onerror = reject;
               img.src = `data:${mime};base64,${b64}`;
             });
-            const maxW = 240;
-            const scale = img.width > maxW ? maxW / img.width : 1;
-            const width = Math.max(1, Math.round(img.width * scale));
-            const height = Math.max(1, Math.round(img.height * scale));
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return null;
-            ctx.drawImage(img, 0, 0, width, height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
-            return dataUrl.replace(/^data:image\/jpeg;base64,/, '');
+
+            // 1. Compact inline JPEG thumbnail (max width 240px, quality 0.75)
+            const smallMaxW = 240;
+            const smallScale = img.width > smallMaxW ? smallMaxW / img.width : 1;
+            const smallW = Math.max(1, Math.round(img.width * smallScale));
+            const smallH = Math.max(1, Math.round(img.height * smallScale));
+            const smallCanvas = document.createElement('canvas');
+            smallCanvas.width = smallW;
+            smallCanvas.height = smallH;
+            const smallCtx = smallCanvas.getContext('2d');
+            let thumbnail = null;
+            if (smallCtx) {
+              smallCtx.drawImage(img, 0, 0, smallW, smallH);
+              const smallDataUrl = smallCanvas.toDataURL('image/jpeg', 0.75);
+              thumbnail = smallDataUrl.replace(/^data:image\/jpeg;base64,/, '');
+            }
+
+            // 2. HQ JPEG Blob (max width 780px, quality 0.85) + WhatsApp encrypted upload
+            const out = { thumbnail };
+            try {
+              const hqMaxW = 780;
+              const hqScale = img.width > hqMaxW ? hqMaxW / img.width : 1;
+              const hqW = Math.max(1, Math.round(img.width * hqScale));
+              const hqH = Math.max(1, Math.round(img.height * hqScale));
+              const hqCanvas = document.createElement('canvas');
+              hqCanvas.width = hqW;
+              hqCanvas.height = hqH;
+              const hqCtx = hqCanvas.getContext('2d');
+              if (hqCtx) {
+                hqCtx.drawImage(img, 0, 0, hqW, hqH);
+                const hqBlob = await new Promise((resolve) =>
+                  hqCanvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.85)
+                );
+                const uploadMgr = window.require ? window.require('WAWebUploadManager') : null;
+                const qplMod = window.require ? window.require('WAWebStartMediaUploadQpl') : null;
+                if (hqBlob && uploadMgr?.encryptAndUpload && window.WWebJS?.getFileHash && window.WWebJS?.generateHash) {
+                  const filehash = await window.WWebJS.getFileHash(hqBlob);
+                  const mediaKey = await window.WWebJS.generateHash(32);
+                  const controller = new AbortController();
+                  const uploadQpl = qplMod?.startMediaUploadQpl
+                    ? qplMod.startMediaUploadQpl({ entryPoint: 'MediaUpload' })
+                    : undefined;
+                  const uploaded = await uploadMgr.encryptAndUpload({
+                    blob: hqBlob,
+                    type: 'thumbnail-link',
+                    signal: controller.signal,
+                    mediaKey,
+                    uploadQpl
+                  });
+                  if (uploaded?.directPath) {
+                    out.thumbnailDirectPath = uploaded.directPath;
+                    out.thumbnailSha256 = filehash;
+                    out.thumbnailEncSha256 = uploaded.encFilehash;
+                    out.thumbnailMediaKey = mediaKey;
+                    out.thumbnailWidth = hqW;
+                    out.thumbnailHeight = hqH;
+                  }
+                }
+              }
+            } catch {}
+
+            return out;
           } catch {
             return null;
           }
         }, rawBase64, mimeType);
 
-        if (resizedBase64 && typeof resizedBase64 === 'string') {
-          thumbnail = resizedBase64;
-        } else if (og.imageBuffer.length <= 100 * 1024) {
-          thumbnail = rawBase64;
+        if (typeof evaluated === 'string' && evaluated) {
+          thumbResult = { thumbnail: evaluated };
+        } else if (evaluated && typeof evaluated === 'object') {
+          thumbResult = evaluated;
+        }
+
+        if (!thumbResult.thumbnail && og.imageBuffer.length <= 100 * 1024) {
+          thumbResult.thumbnail = rawBase64;
         }
       } catch {
         if (og.imageBuffer.length <= 100 * 1024) {
-          thumbnail = rawBase64;
+          thumbResult.thumbnail = rawBase64;
         }
       }
     }
 
     return {
       matchedText: og.matchedText || url,
+      canonicalUrl: og.canonicalUrl || url,
       title: og.title || '',
       description: og.description || '',
-      ...(thumbnail ? { thumbnail } : {}),
+      ...(thumbResult.thumbnail ? { thumbnail: thumbResult.thumbnail } : {}),
+      ...(thumbResult.thumbnailDirectPath ? {
+        thumbnailDirectPath: thumbResult.thumbnailDirectPath,
+        thumbnailSha256: thumbResult.thumbnailSha256,
+        thumbnailEncSha256: thumbResult.thumbnailEncSha256,
+        thumbnailMediaKey: thumbResult.thumbnailMediaKey,
+        thumbnailWidth: thumbResult.thumbnailWidth,
+        thumbnailHeight: thumbResult.thumbnailHeight,
+        richPreviewType: 0
+      } : {}),
       preview: true,
       subtype: 'url'
     };

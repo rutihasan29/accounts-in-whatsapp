@@ -22,8 +22,8 @@ describe('Welcome Demo Module', () => {
       assert.strictEqual(seq[2].type, 'audio');
       assert.strictEqual(seq[2].filename, 'voice1.mp3');
       assert.strictEqual(seq[3].type, 'link');
-      assert.strictEqual(seq[3].url, 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818');
-      assert.strictEqual(seq[3].text, 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818');
+      assert.strictEqual(seq[3].url, 'https://www.facebook.com/reel/1353474032864343/');
+      assert.strictEqual(seq[3].text, 'https://www.facebook.com/reel/1353474032864343/');
       assert.strictEqual(seq[4].type, 'text');
       assert.strictEqual(seq[5].type, 'text');
       assert.strictEqual(seq[6].type, 'text');
@@ -74,8 +74,8 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(sent[2].options?.waitUntilMsgSent, true);
     assert.ok(sent[2].content?.filename?.includes('voice1') || sent[2].content?.mimetype?.includes('audio'));
 
-    // 4. Link with Facebook video URL and linkPreview: true right after voices with waitUntilMsgSent: true
-    assert.strictEqual(sent[3].content, 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818');
+    // 4. Link with Facebook Reel URL and linkPreview: true right after voices with waitUntilMsgSent: true
+    assert.strictEqual(sent[3].content, 'https://www.facebook.com/reel/1353474032864343/');
     assert.strictEqual(sent[3].options?.linkPreview, true);
     assert.strictEqual(sent[3].options?.waitUntilMsgSent, true);
 
@@ -472,10 +472,12 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(decodeHtmlEntities(null), '');
   });
 
-  it('fetchOpenGraphPreview extracts Facebook-style OG metadata and JPEG bytes', async () => {
-    const fbUrl = 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818';
+  it('fetchOpenGraphPreview extracts Facebook Reel OG metadata, canonicalUrl, and cleanly trims multiline fields', async () => {
+    const fbUrl = 'https://www.facebook.com/reel/1353474032864343/';
+    const canonicalUrl = 'https://www.facebook.com/61579022630006/videos/1353474032864343/';
     const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
     const requestedUrls = [];
+    const longDesc = 'A'.repeat(260);
 
     const mockFetch = async (url) => {
       requestedUrls.push(url);
@@ -485,8 +487,9 @@ describe('Welcome Demo Module', () => {
           status: 200,
           text: async () => [
             '<html><head>',
-            '<meta property="og:title" content="5.7K views &#xb7; &#x9a6;&#x9c8;&#x9a8;&#x9bf;&#x995; &#x9b8;&#x982;&#x9ac;&#x9be;&#x9a6;" />',
-            '<meta content="Sample video description &amp; details" property="og:description" />',
+            `<meta property="og:url" content="${canonicalUrl}" />`,
+            `<meta property="og:title" content="&#x200b;103K views &#xb7; 2.1K reactions | &#x9a6;&#x9c8;&#x9a8;&#x9bf;&#x995; &#x9b8;&#x982;&#x9ac;&#x9be;&#x9a6; ${'X'.repeat(200)}\nSecond line should be dropped" />`,
+            `<meta content="&#x200b;Sample   video\ndescription &amp; ${longDesc}" property="og:description" />`,
             '<meta property="og:image" content="https://scontent.example.com/thumb.jpg?a=1&amp;b=2" />',
             '</head></html>'
           ].join('')
@@ -506,42 +509,58 @@ describe('Welcome Demo Module', () => {
     const og = await fetchOpenGraphPreview(fbUrl, { fetchFn: mockFetch });
     assert.ok(og);
     assert.strictEqual(og.matchedText, fbUrl);
-    assert.strictEqual(og.title, '5.7K views · দৈনিক সংবাদ');
-    assert.strictEqual(og.description, 'Sample video description & details');
+    assert.strictEqual(og.canonicalUrl, canonicalUrl);
+    assert.ok(og.title.startsWith('103K views · 2.1K reactions | দৈনিক সংবাদ'));
+    assert.ok(!og.title.includes('\u200b'));
+    assert.ok(!og.title.includes('\n'));
+    assert.ok(og.title.length <= 160);
+    assert.ok(og.description.startsWith('Sample video description & A'));
+    assert.ok(!og.description.includes('\u200b'));
+    assert.ok(!og.description.includes('\n'));
+    assert.ok(og.description.length <= 220);
     assert.strictEqual(og.imageMimeType, 'image/jpeg');
     assert.deepStrictEqual(og.imageBuffer, fakeJpeg);
     assert.deepStrictEqual(requestedUrls, [fbUrl, 'https://scontent.example.com/thumb.jpg?a=1&b=2']);
   });
 
-  it('resolveLinkPreviewExtra returns null when native preview succeeds and falls back to OG when empty', async () => {
-    const fbUrl = 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818';
+  it('resolveLinkPreviewExtra returns null when native full preview succeeds and falls back to full HQ OG preview when stub or empty', async () => {
+    const fbUrl = 'https://www.facebook.com/reel/1353474032864343/';
+    const canonicalUrl = 'https://www.facebook.com/61579022630006/videos/1353474032864343/';
 
-    // Case 1: Native WhatsApp Web preview succeeds -> returns null so native HQ preview is used
+    // Case 1: Native WhatsApp Web full preview succeeds -> returns null so native HQ preview is used
     let fetchCalled = false;
     const nativeClient = {
       pupPage: {
-        evaluate: async () => ({ hasPreview: true })
+        evaluate: async () => ({ hasFullPreview: true })
       }
     };
     const nativeRes = await resolveLinkPreviewExtra(nativeClient, fbUrl, {
       fetchFn: async () => {
         fetchCalled = true;
-        throw new Error('Should not fetch when native preview exists');
+        throw new Error('Should not fetch when native full preview exists');
       }
     });
     assert.strictEqual(nativeRes, null);
     assert.strictEqual(fetchCalled, false);
 
-    // Case 2: Native preview returns null -> falls back to OG + resized thumbnail
+    // Case 2: Native preview returns stub/incomplete ({ hasFullPreview: false }) -> falls back to OG + HQ upload
     const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
     let evalCount = 0;
     const fallbackClient = {
       pupPage: {
         evaluate: async () => {
           evalCount++;
-          // First 2 calls are native preview probes; 3rd call is canvas thumbnail resize
-          if (evalCount <= 2) return null;
-          return 'RESIZED_JPEG_BASE64';
+          // First 2 calls are native preview probes; 3rd call is canvas resize + encryptAndUpload
+          if (evalCount <= 2) return { hasFullPreview: false };
+          return {
+            thumbnail: 'RESIZED_JPEG_BASE64',
+            thumbnailDirectPath: '/v/t62.36144-24/hq-thumb.enc',
+            thumbnailSha256: 'SHA256_HASH',
+            thumbnailEncSha256: 'ENC_SHA256_HASH',
+            thumbnailMediaKey: 'MEDIA_KEY_B64',
+            thumbnailWidth: 780,
+            thumbnailHeight: 439
+          };
         }
       }
     };
@@ -550,7 +569,7 @@ describe('Welcome Demo Module', () => {
         return {
           ok: true,
           status: 200,
-          text: async () => '<meta property="og:title" content="FB Reel Title" /><meta property="og:description" content="FB Desc" /><meta property="og:image" content="https://img.example.com/p.jpg" />'
+          text: async () => `<meta property="og:url" content="${canonicalUrl}" /><meta property="og:title" content="FB Reel Title" /><meta property="og:description" content="FB Desc" /><meta property="og:image" content="https://img.example.com/p.jpg" />`
         };
       }
       return {
@@ -564,16 +583,25 @@ describe('Welcome Demo Module', () => {
     const extra = await resolveLinkPreviewExtra(fallbackClient, fbUrl, { fetchFn: mockFetch });
     assert.deepStrictEqual(extra, {
       matchedText: fbUrl,
+      canonicalUrl,
       title: 'FB Reel Title',
       description: 'FB Desc',
       thumbnail: 'RESIZED_JPEG_BASE64',
+      thumbnailDirectPath: '/v/t62.36144-24/hq-thumb.enc',
+      thumbnailSha256: 'SHA256_HASH',
+      thumbnailEncSha256: 'ENC_SHA256_HASH',
+      thumbnailMediaKey: 'MEDIA_KEY_B64',
+      thumbnailWidth: 780,
+      thumbnailHeight: 439,
+      richPreviewType: 0,
       preview: true,
       subtype: 'url'
     });
   });
 
-  it('sendWelcomeDemo attaches options.extra alongside linkPreview: true when native preview is unavailable', async () => {
-    const fbUrl = 'https://www.facebook.com/watch/?v=1000450069646551&vanity=61583601117818';
+  it('sendWelcomeDemo attaches full HQ options.extra alongside linkPreview: true when native preview is incomplete', async () => {
+    const fbUrl = 'https://www.facebook.com/reel/1353474032864343/';
+    const canonicalUrl = 'https://www.facebook.com/61579022630006/videos/1353474032864343/';
     const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
     const originalFetch = globalThis.fetch;
     const sent = [];
@@ -584,7 +612,7 @@ describe('Welcome Demo Module', () => {
         return {
           ok: true,
           status: 200,
-          text: async () => '<meta property="og:title" content="Welcome FB Video" /><meta property="og:description" content="Demo clip" /><meta property="og:image" content="https://img.example.com/fb.jpg" />'
+          text: async () => `<meta property="og:url" content="${canonicalUrl}" /><meta property="og:title" content="Welcome FB Reel" /><meta property="og:description" content="Demo reel clip" /><meta property="og:image" content="https://img.example.com/fb.jpg" />`
         };
       }
       return {
@@ -601,7 +629,15 @@ describe('Welcome Demo Module', () => {
           evaluate: async () => {
             evalCount++;
             if (evalCount <= 2) return null;
-            return 'COMPACT_THUMB_B64';
+            return {
+              thumbnail: 'COMPACT_THUMB_B64',
+              thumbnailDirectPath: '/v/t62.36144-24/reel-hq.enc',
+              thumbnailSha256: 'SHA256_REEL',
+              thumbnailEncSha256: 'ENC_SHA256_REEL',
+              thumbnailMediaKey: 'MEDIA_KEY_REEL',
+              thumbnailWidth: 780,
+              thumbnailHeight: 439
+            };
           }
         },
         sendMessage: async (chat, content, options) => {
@@ -624,9 +660,17 @@ describe('Welcome Demo Module', () => {
       assert.strictEqual(sent[0].options.waitUntilMsgSent, true);
       assert.deepStrictEqual(sent[0].options.extra, {
         matchedText: fbUrl,
-        title: 'Welcome FB Video',
-        description: 'Demo clip',
+        canonicalUrl,
+        title: 'Welcome FB Reel',
+        description: 'Demo reel clip',
         thumbnail: 'COMPACT_THUMB_B64',
+        thumbnailDirectPath: '/v/t62.36144-24/reel-hq.enc',
+        thumbnailSha256: 'SHA256_REEL',
+        thumbnailEncSha256: 'ENC_SHA256_REEL',
+        thumbnailMediaKey: 'MEDIA_KEY_REEL',
+        thumbnailWidth: 780,
+        thumbnailHeight: 439,
+        richPreviewType: 0,
         preview: true,
         subtype: 'url'
       });
