@@ -432,7 +432,7 @@ describe('Welcome Demo Module', () => {
     assert.strictEqual(res1.success, true);
   });
 
-  it('sendWelcomeDemo applies compact initial first-reply random delay (800-1800ms) and randomized inter-message jitter', async () => {
+  it('sendWelcomeDemo applies compact initial first-reply random delay (400-1100ms) and randomized inter-message jitter', async () => {
     const mockClient = {
       sendMessage: async () => ({ id: { _serialized: 'msg_rnd' } })
     };
@@ -446,12 +446,12 @@ describe('Welcome Demo Module', () => {
         { type: 'audio', filename: 'jinnat.mp3' },
         { type: 'text', text: 'Last msg' }
       ],
-      delayMs: 1500,
+      delayMs: 700,
       randomFn: () => 0,
       sleepFn: async (ms) => { recordedDelaysLow.push(ms); }
     });
 
-    assert.deepStrictEqual(recordedDelaysLow, [800, 1500, 2500]);
+    assert.deepStrictEqual(recordedDelaysLow, [400, 650, 1100]);
 
     const recordedDelaysHigh = [];
     await sendWelcomeDemo({
@@ -462,12 +462,12 @@ describe('Welcome Demo Module', () => {
         { type: 'audio', filename: 'jinnat.mp3' },
         { type: 'text', text: 'Last msg' }
       ],
-      delayMs: 1500,
+      delayMs: 700,
       randomFn: () => 0.9999,
       sleepFn: async (ms) => { recordedDelaysHigh.push(ms); }
     });
 
-    assert.deepStrictEqual(recordedDelaysHigh, [1800, 3200, 4500]);
+    assert.deepStrictEqual(recordedDelaysHigh, [1100, 1500, 2200]);
   });
 
   it('decodeHtmlEntities decodes hex Bengali entities, decimal entities, and named entities', () => {

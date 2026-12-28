@@ -1405,7 +1405,7 @@ async function handleMessageCreate({
         targetChat,
         db: null,
         phone: null,
-        delayMs: isTest ? 0 : 1500,
+        delayMs: isTest ? 0 : 700,
         force: true
       });
       return { action: 'TEST_WELCOME_DEMO_SENT', details: { recipient: 'self', targetChat, welcomeResult } };
@@ -1852,7 +1852,7 @@ async function handleMessageCreate({
           targetChat,
           db,
           phone: phone || cleanSender || cleanPreenan,
-          delayMs: isTest ? 0 : 1500,
+          delayMs: isTest ? 0 : 700,
           force: true
         });
         return {
@@ -1960,7 +1960,7 @@ async function handleMessageCreate({
               targetChat,
               db,
               phone,
-              delayMs: isTest ? 0 : 1500
+              delayMs: isTest ? 0 : 700
             });
           }
           if (!classifierFn) {

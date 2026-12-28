@@ -99,17 +99,17 @@ function getRandomDelayMs(minMs, maxMs, randomFn = Math.random) {
 
 /**
  * Computes anti-ban pacing delay range [minMs, maxMs] for a welcome sequence message.
- * Initial pre-reply delay uses a compact range (800-1800ms) for fast first response.
+ * Initial pre-reply delay uses a compact random range (400-1100ms) for snappy first response.
  */
-function computeWelcomeDelayRange(type, delayMs = 1500, isInitial = false) {
+function computeWelcomeDelayRange(type, delayMs = 700, isInitial = false) {
   if (!delayMs || delayMs <= 0) return [0, 0];
   if (isInitial) {
-    return [800, 1800];
+    return [400, 1100];
   }
   if (type === 'audio' || type === 'link' || type === 'image') {
-    return [Math.max(delayMs + 1000, 2500), Math.max(delayMs + 3000, 4500)];
+    return [Math.max(delayMs + 400, 1100), Math.max(delayMs + 1500, 2200)];
   }
-  return [Math.max(delayMs, 1500), Math.max(delayMs + 1700, 3200)];
+  return [Math.max(delayMs - 50, 650), Math.max(delayMs + 800, 1500)];
 }
 
 function decodeHtmlEntities(str) {
@@ -431,7 +431,7 @@ async function sendWelcomeDemo({
   db = null,
   phone = null,
   messages = null,
-  delayMs = 1500,
+  delayMs = 700,
   force = false,
   MediaClass = MessageMedia,
   randomFn = Math.random,
