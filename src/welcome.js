@@ -26,6 +26,10 @@ const DEFAULT_WELCOME_MESSAGES = [
     filePath: path.join(__dirname, '..', 'voice1.mp3')
   },
   {
+    type: 'text',
+    text: 'ভিডিও এডিট ডেমো দেখুন (গ্রিন স্ক্রিন প্রেজেন্টার সহ)'
+  },
+  {
     type: 'link',
     url: 'https://www.facebook.com/reel/1353474032864343/',
     text: 'https://www.facebook.com/reel/1353474032864343/'
